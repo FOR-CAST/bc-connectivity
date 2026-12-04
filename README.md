@@ -203,7 +203,7 @@ Pebesma & Bivand 2023).
   publicly distributed**; see [Data access](#data-access);
 
 - Biogeoclimatic Ecosystem Classification (BEC)
-  Zone/Subzone/Variant/Phase map (version 12, September 2, 2021)
+  Zone/Subzone/Variant/Phase map (version 13.1, July 8, 2026)
   [🔗](https://catalogue.data.gov.bc.ca/dataset/f358a53b-ffde-4830-a325-a5a03ff672c3);
 
 - Leading Group for the Cariboo Region

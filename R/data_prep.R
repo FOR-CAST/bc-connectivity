@@ -334,7 +334,16 @@ get_bcdata <- function(id, select_cols, studyArea, rasterToMatch) {
   }) |>
     sf::st_set_agr("constant") |>
     sf::st_crop(studyArea) |>
-    sf::st_transform(terra::crs(rasterToMatch))
+    sf::st_transform(terra::crs(rasterToMatch)) |>
+    drop_download_stamp()
+}
+
+## bcdata's `collect()` stamps each download with the time it was made. `targets` hashes that
+## attribute with the data, so re-downloading an unchanged layer gave the target a new hash and
+## rebuilt everything downstream of it.
+drop_download_stamp <- function(x) {
+  attr(x, "time_downloaded") <- NULL
+  x
 }
 
 ## planning area boundaries
@@ -348,9 +357,39 @@ get_landscape_units <- function(studyArea, rasterToMatch) {
 }
 
 ## environmental features
-get_bec <- function(studyArea, rasterToMatch) {
+
+## The BEC map release this pipeline is built against. The catalogue record always serves the
+## current release, so without a check a rebuild after a new release would silently change BEC
+## labels and areas. Update this deliberately, and state the effect on results when you do.
+BEC_VERSION <- "13.1"
+
+## The release number from the catalogue record's description, which reads "... (version 13.1,
+## July 8 2026) ...".
+bec_catalogue_version <- function(notes) {
+  m <- regmatches(notes, regexpr("version [0-9]+(\\.[0-9]+)*", notes))
+  if (length(m) == 0L) {
+    stop("no version number in the BEC catalogue record's description", call. = FALSE)
+  }
+  sub("^version ", "", m)
+}
+
+get_bec <- function(studyArea, rasterToMatch, version = BEC_VERSION) {
+  id <- "f358a53b-ffde-4830-a325-a5a03ff672c3"
+  served <- bec_catalogue_version(with_retries(function() bcdata::bcdc_get_record(id))$notes)
+  if (!identical(served, version)) {
+    stop(
+      "the BC Data Catalogue now serves BEC version ",
+      served,
+      ", but this pipeline is built ",
+      "against ",
+      version,
+      ". Update `BEC_VERSION` (R/data_prep.R) once the change has been ",
+      "reviewed.",
+      call. = FALSE
+    )
+  }
   get_bcdata(
-    id = "f358a53b-ffde-4830-a325-a5a03ff672c3",
+    id = id,
     select_cols = c("BGC_LABEL", "ZONE", "SUBZONE", "VARIANT", "NATURAL_DISTURBANCE"),
     studyArea = studyArea,
     rasterToMatch = rasterToMatch
