@@ -137,3 +137,17 @@ test_that("no runs gives an empty table rather than an error", {
   )
   expect_equal(nrow(out), 0L)
 })
+
+## Comparison wiring -------------------------------------------------------------------------
+
+test_that("a bounded epoch is compared as current, drawn and its variants, by target suffix", {
+  b <- lost_age_bounds("1995,2010", epochs = c(1995L, 2010L))
+  expect_equal(
+    lost_age_bound_versions(b, 2010L),
+    c(current = "", drawn = "_2010", q10 = "_2010_q10", q90 = "_2010_q90")
+  )
+})
+
+test_that("no bounds builds no targets", {
+  expect_equal(lost_age_bound_targets(lost_age_bounds("", epochs = 1995L)), list())
+})

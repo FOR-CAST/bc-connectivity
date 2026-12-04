@@ -320,12 +320,17 @@ plot_bec_ndt_district <- function(BECNDT, studyArea, district) {
 #' over the `epoch` symbol, which `tar_map()` substitutes, so an epoch can never write over the
 #' current condition's files.
 #'
+#' The lost-age bound variants of an epoch (issue #14) build it once more, naming files by the
+#' `variant` symbol (`1995_q10`) instead, so they never write over the epoch they bound.
+#'
 #' @param epoch logical; `TRUE` when called inside the epoch `tar_map()`
+#' @param suffix symbol `tar_map()` substitutes into file names when `epoch` is `TRUE`: `epoch`, or
+#'   `variant` for a bound variant. The default leaves the epoch commands' text unchanged.
 #'
 #' @returns list of targets
-seral_chain_targets <- function(epoch = FALSE) {
+seral_chain_targets <- function(epoch = FALSE, suffix = quote(epoch)) {
   chain_file <- function(stem, ext) {
-    if (isTRUE(epoch)) call("paste0", stem, "_", quote(epoch), ext) else paste0(stem, ext)
+    if (isTRUE(epoch)) call("paste0", stem, "_", suffix, ext) else paste0(stem, ext)
   }
 
   ## `bquote()` fills in `.(chain_file(...))` here, where `chain_file` is in scope, before `tar_target()`
@@ -1251,10 +1256,15 @@ dataprep_targets <- function() {
 #' Roads and every non-forest layer are shared with the current condition. Dating roads by tenure
 #' (task D3) is not done yet, so road-driven change is absent from the series, not just a lower bound.
 #'
+#' A bounded epoch (issue #14) is built twice more, with every lost stand at the donor 10th and then
+#' 90th percentile instead of a draw, under a second `tar_map()` named by `variant` (`1995_q10`). A
+#' table per bounded epoch compares those variants with the drawn epoch and the current condition.
+#'
 #' @param epochs integer years, from [historical_epochs()]; none builds no targets
+#' @param bounds the variants to build, from [lost_age_bounds()]
 #'
 #' @returns list of targets
-historical_epoch_targets <- function(epochs) {
+historical_epoch_targets <- function(epochs, bounds = lost_age_bounds(epochs = epochs)) {
   if (length(epochs) == 0L) {
     return(list())
   }
@@ -1320,8 +1330,69 @@ historical_epoch_targets <- function(epochs) {
         pattern = map(forest_disturbance_history_tiles, study_area_tiles)
       ),
       seral_chain_targets(epoch = TRUE)
-    )
+    ),
+
+    lost_age_bound_targets(bounds)
   )))
+}
+
+#' Targets for the lost-age bound variants of the historical epochs (issue #14)
+#'
+#' Each variant rebuilds its epoch's seral layer with every lost stand at one donor quantile, then
+#' the whole of [seral_chain_targets()], named by `variant` so nothing is shared with or written over
+#' the drawn epoch. Then one table per bounded epoch, comparing the current condition, the drawn
+#' epoch and its variants ([lost_age_bound_landscape()]).
+#'
+#' @param bounds the variants to build, from [lost_age_bounds()]; none builds no targets
+#'
+#' @returns list of targets
+lost_age_bound_targets <- function(bounds) {
+  if (nrow(bounds) == 0L) {
+    return(list())
+  }
+
+  summaries <- lapply(unique(bounds$epoch), function(e) {
+    versions <- lost_age_bound_versions(bounds, e)
+    paths <- function(stem) {
+      as.call(c(quote(c), lapply(versions, function(s) as.name(paste0(stem, s)))))
+    }
+    targets::tar_target_raw(
+      name = paste0("lost_age_bound_landscape_", e),
+      command = bquote(write_lost_age_bounds(
+        lost_age_bound_landscape(
+          .(paths("forest_disturbance_seral_gpkg")),
+          .(paths("forest_patches_final_gpkg"))
+        ),
+        file.path(
+          district_path("outputs", district),
+          .(paste0("lost_age_bounds_", e, "_landscape.csv"))
+        )
+      )),
+      format = "file"
+    )
+  })
+
+  list(
+    tarchetypes::tar_map(
+      values = list(epoch = bounds$epoch, variant = bounds$variant, lost_prob = bounds$lost_prob),
+      names = "variant",
+      tar_terra_vect(
+        name = forest_disturbance_seral_tiles,
+        command = create_forest_disturbance_seral_epoch(
+          forest_disturbance_history_tiles,
+          epoch,
+          lost_age_donors,
+          sifa_max,
+          study_area_tiles,
+          lost_method = "quantile",
+          lost_prob = lost_prob
+        ),
+        pattern = map(forest_disturbance_history_tiles, study_area_tiles)
+      ),
+      seral_chain_targets(epoch = TRUE, suffix = quote(variant))
+    ),
+    summaries
+  )
 }
 
 #' One district's Omniscape runs and what is read off them, shared by the current condition and every
@@ -1338,14 +1409,20 @@ historical_epoch_targets <- function(epochs) {
 #' benchmark table is one fixed file and stays current-condition only; every run still writes its
 #' own `omniscape_metrics.csv`.
 #'
+#' A lost-age bound variant (issue #14) names everything by `variant` (`1995_q10`) instead.
+#'
 #' @param epoch logical; `TRUE` when called inside the epoch `tar_map()`
+#' @param suffix symbol `tar_map()` substitutes into file and run names when `epoch` is `TRUE`; see
+#'   [seral_chain_targets()]
 #'
 #' @returns list of targets
-omniscape_run_targets <- function(epoch = FALSE) {
+omniscape_run_targets <- function(epoch = FALSE, suffix = quote(epoch)) {
   if (isTRUE(epoch)) {
-    composite_file <- function(stem) bquote(paste0(.(stem), epoch, "_", 30 * agg_fact_lcc, ".tif"))
-    run_name <- quote(paste(OMNISCAPE_VINTAGE, district$key, epoch, sep = "_"))
-    map_label <- quote(paste(district$label, epoch))
+    composite_file <- function(stem) {
+      bquote(paste0(.(stem), .(suffix), "_", 30 * agg_fact_lcc, ".tif"))
+    }
+    run_name <- bquote(paste(OMNISCAPE_VINTAGE, district$key, .(suffix), sep = "_"))
+    map_label <- bquote(paste(district$label, .(suffix)))
   } else {
     composite_file <- function(stem) bquote(paste0(.(stem), 30 * agg_fact_lcc, ".tif"))
     run_name <- quote(paste(OMNISCAPE_VINTAGE, district$key, sep = "_"))
@@ -1527,18 +1604,67 @@ omniscape_run_targets <- function(epoch = FALSE) {
 #' [omniscape_run_targets()] once per epoch. `BC_CONN_OMNISCAPE` decides whether any run launches,
 #' for the epochs exactly as for the current condition.
 #'
+#' A bounded epoch's lost-age variants (issue #14) are run too, named by `variant`, and one table per
+#' bounded epoch compares their current and connectivity categories with the drawn epoch's.
+#'
 #' @param epochs integer years, from [historical_epochs()]; none builds no targets
+#' @param bounds the variants to run, from [lost_age_bounds()]
 #'
 #' @returns list of targets
-historical_omniscape_targets <- function(epochs) {
+historical_omniscape_targets <- function(epochs, bounds = lost_age_bounds(epochs = epochs)) {
   if (length(epochs) == 0L) {
     return(list())
   }
 
-  tarchetypes::tar_map(
+  epoch_runs <- tarchetypes::tar_map(
     values = list(epoch = epochs),
     names = "epoch",
     omniscape_run_targets(epoch = TRUE)
+  )
+  if (nrow(bounds) == 0L) {
+    return(epoch_runs)
+  }
+
+  summaries <- lapply(unique(bounds$epoch), function(e) {
+    versions <- lost_age_bound_versions(bounds, e)
+    by_version <- function(stem) {
+      as.call(c(quote(list), lapply(versions, function(s) as.name(paste0(stem, s)))))
+    }
+    run_names <- as.call(c(
+      quote(c),
+      lapply(versions, function(s) {
+        if (nzchar(s)) {
+          bquote(paste(OMNISCAPE_VINTAGE, district$key, .(sub("^_", "", s)), sep = "_"))
+        } else {
+          quote(paste(OMNISCAPE_VINTAGE, district$key, sep = "_"))
+        }
+      })
+    ))
+    targets::tar_target_raw(
+      name = paste0("lost_age_bound_current_", e),
+      command = bquote(write_lost_age_bounds(
+        lost_age_bound_current(
+          .(by_version("omniscape_run")),
+          .(by_version("connectivity_categories")),
+          .(run_names)
+        ),
+        file.path(
+          district_path("outputs", district),
+          .(paste0("lost_age_bounds_", e, "_current.csv"))
+        )
+      )),
+      format = "file"
+    )
+  })
+
+  list(
+    epoch_runs,
+    tarchetypes::tar_map(
+      values = list(variant = bounds$variant),
+      names = "variant",
+      omniscape_run_targets(epoch = TRUE, suffix = quote(variant))
+    ),
+    summaries
   )
 }
 

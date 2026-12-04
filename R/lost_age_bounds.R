@@ -54,6 +54,25 @@ lost_age_bounds <- function(
   )
 }
 
+## The versions a bounded epoch's comparison covers, as the suffix each one's target names carry:
+## the current condition (none), the drawn epoch (`_1995`) and its variants (`_1995_q10`). Named by
+## version, which is what the comparison tables report.
+lost_age_bound_versions <- function(bounds, epoch) {
+  v <- bounds$variant[bounds$epoch == epoch]
+  c(
+    current = "",
+    drawn = paste0("_", epoch),
+    stats::setNames(paste0("_", v), sub("^[0-9]+_", "", v))
+  )
+}
+
+## Write a comparison table to `path`, for a `format = "file"` target.
+write_lost_age_bounds <- function(x, path) {
+  fs::dir_create(dirname(path))
+  utils::write.csv(x, path, row.names = FALSE)
+  path
+}
+
 ## Landscape measures for each version of a bounded epoch: area by seral stage from the seral layer,
 ## and old and mature-plus-old interior forest from the final patches. `seral_gpkgs` and
 ## `patches_gpkgs` are named by version (e.g. `current`, `drawn`, `q10`, `q90`) and must share names.
