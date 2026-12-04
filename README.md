@@ -1,6 +1,6 @@
 # Functional Ecological Networks for Landscape and Wildlife Objectives and Outcomes
 
-Last updated: 2026-11-23
+Last updated: 2026-12-03
 
 This repository contains code to produce a connectivity map for the
 intactness of old forests to inform biodiversity management for the
@@ -190,12 +190,6 @@ Pebesma & Bivand 2023).
 
 - Land Cover of Canada (2020)
   [🔗](https://open.canada.ca/data/en/dataset/ee1580ab-a23d-4f86-a09b-79763677eb47/resource/f1ba2faa-ff10-4526-815a-c57b99eef1bb);
-
-**Digital Elevation Model:**
-
-- Canadian Digital Elevation Model (CDED) via the
-  [`bcmaps`](https://github.com/bcgov/bcmaps) package (Teucher *et al.*
-  2024);
 
 **Environmental Features:**
 

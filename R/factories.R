@@ -128,23 +128,6 @@ get_landcover_raster_district <- function(studyArea, district, lcc_tif) {
   return(dst)
 }
 
-get_dem_raster_district <- function(studyArea, district) {
-  dst <- file.path(district_path("rasters", district), paste0(district$key, "_DEM.tif"))
-
-  ## the VRT indexes the CDED tiles covering THIS district's AOI, so it is district-specific even
-  ## though it lives in the shared download directory
-  dem <- bcmaps::cded_terra(
-    aoi = studyArea,
-    dest_vrt = file.path(district_path("download", district), paste0(district$key, "_DEM.vrt"))
-  )
-  studyAreaDEM <- sf::st_transform(studyArea, crs = terra::crs(dem))
-
-  terra::crop(dem, studyAreaDEM, mask = TRUE) |>
-    terra::writeRaster(dst, overwrite = TRUE)
-
-  return(dst)
-}
-
 ## As with the landcover raster: the geodatabase is province-wide, fetched and extracted once by
 ## `prefetch_shared_inputs()`, and handed in. The original in `R/data_prep.R` downloads and
 ## extracts inline, and is left untouched -- `targets` hashes function bodies, so editing it would
@@ -670,10 +653,7 @@ dataprep_targets <- function() {
     ## to start on three machines at once. See `R/prefetch.R`.
     tar_target(
       name = shared_inputs,
-      command = prefetch_shared_inputs(
-        district_path("download", district),
-        aoi = study_area_buffered
-      ),
+      command = prefetch_shared_inputs(district_path("download", district)),
       format = "file",
       ## One fetcher per pipeline. The lock makes several safe; it does not make them useful, and a
       ## crew worker parked on a 2 GB download is a worker not doing spatial work.
@@ -719,23 +699,6 @@ dataprep_targets <- function() {
       name = LCC_agg,
       command = terra::aggregate(LCC, fact = agg_fact_lcc),
       pattern = map(agg_fact_lcc)
-    ),
-
-    ## DEM
-    tar_target(
-      name = DEM_tif,
-      command = {
-        ## Ordering dependency, not an argument: `bcmaps` owns the CDED tile cache and there is no
-        ## path to hand over, but the tiles must be in it before this runs. `shared_inputs` warms
-        ## the cache for this district's area of interest.
-        shared_inputs
-        get_dem_raster_district(study_area_buffered, district)
-      },
-      format = "file"
-    ),
-    tar_terra_rast(
-      name = DEM,
-      command = terra::rast(DEM_tif)
     ),
 
     ## planning boundaries
@@ -1149,74 +1112,9 @@ dataprep_targets <- function() {
       iteration = "list"
     ),
 
-    tar_target(
-      name = resistance_ogma,
-      command = create_resistance_raster(
-        polys = OGMA,
-        rasterToMatch = LCC_agg,
-        dst = district_dst(district, "resistance_OGMA.tif", type = "rasters")
-      ),
-      format = "file",
-      pattern = map(LCC_agg),
-      iteration = "list"
-    ),
-    tar_target(
-      name = sourcewt_ogma,
-      command = create_sourcewt_raster(
-        polys = OGMA,
-        rasterToMatch = LCC_agg,
-        dst = district_dst(district, "sourcewt_OGMA.tif", type = "rasters")
-      ),
-      format = "file",
-      pattern = map(LCC_agg),
-      iteration = "list"
-    ),
-
-    tar_target(
-      name = resistance_parks,
-      command = create_resistance_raster(
-        polys = parks,
-        rasterToMatch = LCC_agg,
-        dst = district_dst(district, "resistance_parks.tif", type = "rasters")
-      ),
-      format = "file",
-      pattern = map(LCC_agg),
-      iteration = "list"
-    ),
-    tar_target(
-      name = sourcewt_parks,
-      command = create_sourcewt_raster(
-        polys = parks,
-        rasterToMatch = LCC_agg,
-        dst = district_dst(district, "sourcewt_parks.tif", type = "rasters")
-      ),
-      format = "file",
-      pattern = map(LCC_agg),
-      iteration = "list"
-    ),
-
-    tar_target(
-      name = resistance_secondary,
-      command = create_resistance_raster(
-        polys = secondary,
-        rasterToMatch = LCC_agg,
-        dst = district_dst(district, "resistance_secondary.tif", type = "rasters")
-      ),
-      format = "file",
-      pattern = map(LCC_agg),
-      iteration = "list"
-    ),
-    tar_target(
-      name = sourcewt_secondary,
-      command = create_sourcewt_raster(
-        polys = secondary,
-        rasterToMatch = LCC_agg,
-        dst = district_dst(district, "sourcewt_secondary.tif", type = "rasters")
-      ),
-      format = "file",
-      pattern = map(LCC_agg),
-      iteration = "list"
-    ),
+    ## Parks, OGMA and the secondary features (WHA, MDWR, moose wetlands) set no resistance or source
+    ## strength: they are used only as reporting units in the zonal summaries, so no rasters are
+    ## built from them.
 
     tar_target(
       name = resistance_lakes,

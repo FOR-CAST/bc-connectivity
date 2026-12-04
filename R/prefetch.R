@@ -269,19 +269,14 @@ fetch_append <- function(url, part, timeout = 3600, stall = 120) {
 #' never download inline. Safe to run concurrently from several districts and several hosts: one
 #' caller fetches and the rest wait and then find the files already there.
 #'
-#' Also warms `bcmaps`' CDED tile cache when given an area of interest. That cache is shared and
-#' `bcmaps` owns the writes into it, so it cannot be made atomic from here -- but serialising the
-#' *calls* is enough, because the only racers are this project's own pipelines.
-#'
 #' @param dest_dir directory for the shared downloads, i.e. `district_path("download", district)`.
-#' @param aoi optional `sf`/`SpatVector` area of interest whose CDED tiles should be cached.
 #' @param sources list of `list(url =, file =)`; defaults to [SHARED_INPUT_SOURCES]. An argument so
 #'   the fetch can be exercised against local files in tests.
 #'
 #' @returns paths to the fetched files, for a `format = "file"` target to track.
 #'
 #' @export
-prefetch_shared_inputs <- function(dest_dir, aoi = NULL, sources = SHARED_INPUT_SOURCES) {
+prefetch_shared_inputs <- function(dest_dir, sources = SHARED_INPUT_SOURCES) {
   fs::dir_create(dest_dir)
 
   lock_dir <- file.path(dest_dir, ".prefetch.lock")
@@ -319,11 +314,6 @@ prefetch_shared_inputs <- function(dest_dir, aoi = NULL, sources = SHARED_INPUT_
     if (!file.rename(file.path(staging, basename(cef_dir)), cef_dir)) {
       stop("could not move the extracted CEF human-disturbance data into place", call. = FALSE)
     }
-  }
-
-  if (!is.null(aoi)) {
-    ## the VRT is a throwaway: what is wanted is the side effect on the tile cache
-    bcmaps::cded_terra(aoi = aoi, dest_vrt = tempfile(fileext = ".vrt"))
   }
 
   fetched

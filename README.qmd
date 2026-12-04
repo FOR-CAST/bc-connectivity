@@ -171,15 +171,11 @@ All vector data layers were projected to a common CRS and clipped to a boundary 
 
 - Land Cover of Canada (2020) [&#x1F517;](https://open.canada.ca/data/en/dataset/ee1580ab-a23d-4f86-a09b-79763677eb47/resource/f1ba2faa-ff10-4526-815a-c57b99eef1bb);
 
-**Digital Elevation Model:**
-
-- Canadian Digital Elevation Model (CDED) via the [`bcmaps`](https://github.com/bcgov/bcmaps) package [@Teucher:2024];
-
 **Environmental Features:**
 
 - BC Cumulative Effects Framework Forest Disturbance (2024) -- **not publicly distributed**; see [Data access](#data-access);
 
-- Biogeoclimatic Ecosystem Classification (BEC) Zone/Subzone/Variant/Phase map (version 12, September 2, 2021) [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/f358a53b-ffde-4830-a325-a5a03ff672c3);
+- Biogeoclimatic Ecosystem Classification (BEC) Zone/Subzone/Variant/Phase map (version 13.1, July 8, 2026) [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/f358a53b-ffde-4830-a325-a5a03ff672c3);
 
 - Leading Group for the Cariboo Region [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/leading-group-for-the-cariboo-region);
 

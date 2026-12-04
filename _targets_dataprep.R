@@ -11,12 +11,6 @@ library(targets)
 library(tarchetypes)
 library(geotargets)
 
-## use shared cache path if available;
-## otherwise, defaults to `tools::R_user_dir("bcmaps", "cache"))`
-if (dir.exists("/mnt/shared_cache/bcmaps")) {
-  options(bcmaps.data_dir = "/mnt/shared_cache/bcmaps")
-}
-
 ## NOTE: terra options are set in `.Rprofile` so that crew workers get them too --
 ## setting them here would only affect the session that *defines* the pipeline.
 
@@ -39,7 +33,6 @@ tar_option_set(
   ## Packages that your targets need for their tasks.
   packages = c(
     "bcdata",
-    "bcmaps",
     "dplyr",
     "ggplot2",
     "ggspatial",
