@@ -7,7 +7,8 @@
     "r-reporting@ai-workflows": true,
     "r-code-review@ai-workflows": true,
     "r-package-dev@ai-workflows": true,
-    "r-lib@posit-dev-skills": true
+    "r-lib@posit-dev-skills": true,
+    "r-targets@ai-workflows": true
   },
   "extraKnownMarketplaces": {
     "ai-workflows": {
