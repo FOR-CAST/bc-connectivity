@@ -791,9 +791,26 @@ dataprep_targets <- function() {
       name = forest_disturbance,
       command = get_forest_disturbance(study_area_buffered, LCC)
     ),
+    ## CEF dates beetle events by survey year, a median 6-8 years after attack; they are moved back
+    ## to the first year the aerial overview survey mapped beetle there (issue #2, see
+    ## `R/beetle_survey.R`). Done as the layer is saved, so the current condition and every epoch
+    ## read the same record.
+    tar_target(
+      name = beetle_survey_gdb,
+      command = fetch_beetle_survey(district_path("download", district)),
+      format = "file",
+      deployment = "main" ## a download, like `shared_inputs`
+    ),
+    tar_target(
+      name = beetle_survey,
+      command = get_beetle_survey(beetle_survey_gdb, study_area_buffered, LCC)
+    ),
     tar_target(
       name = forest_disturbance_gpkg,
-      command = save_gpkg(forest_disturbance, district_dst(district, "forest_disturbance.gpkg")),
+      command = save_gpkg(
+        backdate_beetle_events(forest_disturbance, beetle_survey),
+        district_dst(district, "forest_disturbance.gpkg")
+      ),
       format = "file"
     ),
     ## Downstream of VRI, never upstream: anything new in VRI's own command would re-download it.

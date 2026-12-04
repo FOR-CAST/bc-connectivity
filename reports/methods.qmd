@@ -144,6 +144,15 @@ The layer is overlaid -- not spatially joined -- with the 2025 Vegetation Resour
 The inventory supplies leading species only; it is the 2025 release, with ages projected to 31 December 2025.
 An overlay splits each stand at zone boundaries so that every piece is classified on its own zone's thresholds; a join would have kept whole stands and counted a stand spanning two zones twice.
 
+**Dating beetle attack.**
+The CEF layer dates beetle attack by the year of the survey or photo interpretation that recorded it, not the year the trees were attacked; its documentation gives the example of a 1990 outbreak first visible in 1995 being recorded as 1995 [@CEF:ForestDisturbance2024].
+Against the provincial aerial overview survey [@BCDC:pest_infestation; @Westfall:2019], which first mapped mountain pine beetle across most of these districts in 2003 to 2007, the CEF dates run late by a median of six to eight years, and the later the CEF date, the larger the lag.
+More than half the beetle-attacked area in each district is dated over five years late, which would place a beetle kill one or two dates late in the historical series (@sec-history).
+Each beetle event is therefore given the first year the survey mapped mountain pine beetle, at any severity and from 1995 on, anywhere in its polygon.
+An event keeps its own year where that is earlier, or where the survey mapped no beetle in the polygon (1 to 6% of the beetle-attacked area).
+Where very severe beetle attack is a stand's most recent stand-replacing disturbance, that date moves too, and so does the stand's age wherever the layer had derived the age from it.
+The survey's first year is when attack was first seen in the area, so some stands will now be dated a few years early rather than several years late.
+
 ## Disturbance the CEF record misses {#sec-landsat}
 
 The CEF layer takes fire severity from three products.
@@ -446,7 +455,7 @@ The CEF layer is the 2024 compilation, so a separate 2025 reconstruction would b
 
 Five-year steps are the coarsest that keep the mountain pine beetle epidemic apart from the salvage harvest that followed it.
 Those have opposite effects on forest structure -- beetle-killed stands keep their standing structure for years, salvage removes it -- and a ten-year step would place the epidemic's peak and its salvage in a single interval.
-Steps finer than five years would be defeated by the beetle survey's one-year lag and by unflown areas.
+Steps finer than five years would be defeated by the few years' uncertainty in when beetle attack is dated (@sec-seral) and by unflown areas.
 
 The series begins in 1995 so that its first date predates the mountain pine beetle epidemic, far larger than any earlier recorded outbreak in the province [@Kurz:2008].
 **The 2000 date was the weak one.**
@@ -563,8 +572,6 @@ Every interval is reported, flagged or not.
 # Limitations and open questions {#sec-open}
 
 **For the data steward.**
-Whether beetle events are stamped with the year of the survey or the year of attack.
-The aerial overview survey maps only damage visible in the survey year, and beetle-killed trees turn red the summer after attack [@Westfall:2019], so a survey-year stamp would place every beetle event one year late, a fifth of a five-year interval.
 Whether the layer's 1985 to 2014 fire-severity product, which stops at the boundaries of the three districts in the work-in-progress copy shared with the project, will cover them in the released layer (@sec-landsat).
 If it does, the Landsat fire rule would give way to it under the precedence rule, and the fire it adds inside the districts would shrink accordingly.
 The steward's preferred citation and release date for the forest disturbance layer.
@@ -672,3 +679,4 @@ For readers who will run or extend the pipeline.
 | Age reconstruction | `backcast_age()`, `stand_reset_rule()` |
 | Filled ages | `donor_ages()`, `impute_lost_age()`, `lost_age_units()` |
 | Disturbance between dates | `interval_events()`, `summarise_interval_disturbance()` |
+| Beetle dates | `first_survey_year()`, `backdate_beetle()` in `R/beetle_survey.R`; survey release pinned by `AOS_SURVEY`, fetched by `fetch_beetle_survey()` |
