@@ -601,10 +601,15 @@ get_streams <- function(studyArea, rasterToMatch) {
   sf::st_buffer(streams, dist = streams$buffer_dist)
 }
 
-## Vegetation Resource Inventory (VRI 2024) needs to be handled differently
+## Vegetation Resource Inventory needs to be handled differently
 ## due to limits/issues querying and downloading the data using `bcdata`
-## (has 320917 records and requires 33 paginated requests to complete);
-## !! use 2024 VRI to match that of the CEF Forest Disturbance Layer
+## (has 320917 records and requires 33 paginated requests to complete).
+##
+## !! The VRI must be the vintage the CEF release was built on, and the catalogue record read here
+## is a rolling one: it is titled "VRI - 2025" as of 2026-05-27, and the CEF data dictionary (dated
+## 2026-03-02) links the same record. The stored copies (downloaded 2026-10-30 to 11-05) match the
+## 2025 CEF release's `PROJ_AGE_1` at all 2,775 points sampled in Quesnel. A re-download after the
+## record moves on would not, so `check_vri_vintage()` stops the build when the two disagree.
 get_vri <- function(studyArea, rasterToMatch) {
   with_retries(function() {
     bcdata::bcdc_query_geodata("2ebb35d8-c82f-4a17-9c96-612ac3532d55") |>
@@ -615,6 +620,59 @@ get_vri <- function(studyArea, rasterToMatch) {
     sf::st_set_agr("constant") |>
     sf::st_crop(studyArea) |>
     sf::st_transform(terra::crs(rasterToMatch))
+}
+
+#' Stop if the VRI is not the vintage the CEF release was built on
+#'
+#' CEF carries its inventory's projected age (`PROJ_AGE_1`), and `PROJ_AGE_1` is projected
+#' annually, so a VRI one release newer reads one year older on the same stand. Compares the two at
+#' points on a regular grid over the study area (no RNG), one indexed read per point.
+#'
+#' @param vri_gpkg,for_dist_gpkg paths to the stored VRI and CEF layers
+#' @param study_area `sf` polygon(s) to sample
+#' @param n approximate number of grid points
+#' @param min_agree share of points, among those where both layers have an age, that must agree
+#'
+#' @returns `TRUE`, invisibly; errors with the typical age difference otherwise
+check_vri_vintage <- function(vri_gpkg, for_dist_gpkg, study_area, n = 400, min_agree = 0.9) {
+  pts <- sf::st_sample(sf::st_union(sf::st_geometry(study_area)), n, type = "regular")
+  age_at <- function(gpkg) {
+    info <- sf::st_layers(gpkg)
+    p <- sf::st_transform(pts, sf::st_crs(info$crs[[1]]))
+    vapply(
+      seq_along(p),
+      function(k) {
+        x <- sf::st_read(
+          gpkg,
+          info$name[[1]],
+          wkt_filter = sf::st_as_text(p[k]),
+          quiet = TRUE
+        )
+        a <- suppressWarnings(as.numeric(x$PROJ_AGE_1))
+        if (length(a) == 0L) NA_real_ else a[[1]]
+      },
+      numeric(1)
+    )
+  }
+  d <- age_at(vri_gpkg) - age_at(for_dist_gpkg)
+  d <- d[!is.na(d)]
+  if (length(d) == 0L) {
+    stop("check_vri_vintage(): no sampled point has an age in both the VRI and the CEF layer")
+  }
+  agree <- mean(d == 0)
+  if (agree < min_agree) {
+    stop(sprintf(
+      paste0(
+        "The VRI is not the vintage the CEF layer was built on: PROJ_AGE_1 agrees at %.0f%% of %d ",
+        "points, and the most common difference (VRI - CEF) is %s years. get_vri() reads a rolling ",
+        "catalogue record; restore the matching VRI rather than rebuilding on this one."
+      ),
+      100 * agree,
+      length(d),
+      names(which.max(table(d)))
+    ))
+  }
+  invisible(TRUE)
 }
 
 ## Leading Group for the Cariboo Region
@@ -856,18 +914,38 @@ get_human_disturbance <- function(studyArea, rasterToMatch) {
 ## through the bcdata package (CEF Custom Product) and is not publicly distributed.
 ## See the 'Data access' section of the README for how to request it.
 ##
-## The layer overlaps itself as delivered: 76.6 ha in Quesnel, 12,349 ha in 100 Mile House and
-## 25,229 ha in Cariboo-Chilcotin, mostly a small stand nested in a larger one with the same history.
-## Every overlay downstream keeps both copies, double counting the area, and the near-coincident
-## edges made the patch dissolve fail outright (`TopologyException`). `flatten_overlaps()` gives
-## each overlap to the youngest stand (decided 2026-11-10; see the stand-age section of
-## `reports/methods.qmd`). In 100 Mile House and Cariboo-Chilcotin 99% of the overlap area lies
-## between polygons with the same SIFA and history, so the rule matters only for the rest, where
-## the two typically differ by 50-155 years: one records a stand-replacing event and the other does
-## not. Keeping the younger honours the recorded event rather than overwriting it with old forest.
+## The 2024 copy overlapped itself: 76.6 ha in Quesnel, 12,349 ha in 100 Mile House and 25,229 ha
+## in Cariboo-Chilcotin, mostly a small stand nested in a larger one with the same history. Every
+## overlay downstream kept both copies, double counting the area, and the near-coincident edges made
+## the patch dissolve fail outright (`TopologyException`). `flatten_overlaps()` gives each overlap
+## to the youngest stand (decided 2026-11-10; see the stand-age section of `reports/methods.qmd`).
+##
+## The 2025 release fixes it: no overlap in Quesnel or 100 Mile House, and 13 pairs under 0.05 ha in
+## Cariboo-Chilcotin (issue #4). `flatten_overlaps()` stays as a guard; it costs one `st_relate()`
+## pass, about 2 h on Cariboo-Chilcotin. Unattributed land (no SIFA, age or disturbance) is merged
+## into a few very large polygons, up to 398,000 ha; they are kept, and come out with no seral
+## stage. Measured on the whole read-and-flatten path, unfiltered: Quesnel peaks at 12.8 GB and
+## Cariboo-Chilcotin at about 30 GB (`_tmp/cef2025/stepmem.R`, not tracked).
+
+#' The CEF forest disturbance release the pipeline reads
+#'
+#' `data_year` is the year the release's stand ages are counted to: `SIFA + MRSRD_Y` equals it on
+#' almost every disturbed polygon (2025 on 415,497 of 525,619 in a Quesnel sample of this release;
+#' the 2024 copy summed to 2024). The back-cast and the Landsat resets shift ages from it, so it
+#' moves with the release -- a new release with the old `data_year` puts every epoch a year off.
+#'
+#' @returns list with the geodatabase file name, its layer name, and `data_year`
+cef_forest_disturbance <- function() {
+  list(
+    gdb = "BC_CEF_Forest_Disturbance_2025.gdb",
+    layer = "BC_CEF_Forest_Disturbance_2025",
+    data_year = 2025L
+  )
+}
 
 get_forest_disturbance <- function(studyArea, rasterToMatch) {
-  for_dist_gdb <- file.path(get_path("download"), "BC_CEF_Forest_Disturbance_2024.gdb")
+  cef <- cef_forest_disturbance()
+  for_dist_gdb <- file.path(get_path("download"), cef$gdb)
   if (!file.exists(for_dist_gdb)) {
     stop(glue::glue(
       "Required input `{basename(for_dist_gdb)}` not found at:\n  {for_dist_gdb}\n\n",
@@ -882,7 +960,7 @@ get_forest_disturbance <- function(studyArea, rasterToMatch) {
 
   sf::st_read(
     dsn = for_dist_gdb,
-    layer = "BC_CEF_ForestDisturbance_2024",
+    layer = cef$layer,
     wkt_filter = sf::st_as_text(sf::st_as_sfc(studyArea_bbox))
   ) |>
     sf::st_make_valid() |>

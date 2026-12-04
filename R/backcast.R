@@ -1,6 +1,6 @@
 ## Back-cast stand age to a historical epoch (plan §D, task D2).
 ##
-## The current condition classifies CEF's `SIFA` -- stand age as of the layer's 2024 compilation --
+## The current condition classifies CEF's `SIFA` -- stand age as of the release's data year --
 ## into seral stages. An epoch is built the same way from an *epoch* `SIFA`, so everything from
 ## `create_forest_disturbance_seral()` onwards runs unchanged; only the age going in differs.
 ##
@@ -24,13 +24,13 @@
 ## where CEF has recorded no judgement. An undisturbed stand younger than `shift` initiated after the epoch without a
 ## recorded cause, and is `lost` too.
 ##
-## Taking `SIFA - shift` rather than `epoch - MRSRD_Y` keeps the 2024 state identical to the
+## Taking `SIFA - shift` rather than `epoch - MRSRD_Y` keeps the data-year state identical to the
 ## current condition: where VRI was updated for a harvest, `SIFA` is the VRI age, which allows for
-## regeneration delay and so can be less than `2024 - MRSRD_Y`.
+## regeneration delay and so can be less than `data_year - MRSRD_Y`.
 backcast_age <- function(
   x,
   epoch,
-  data_year = 2024,
+  data_year = cef_forest_disturbance()$data_year,
   reset_rule = stand_reset_rule(),
   vri_update_tolerance = 10,
   lost_age = NA_real_
@@ -160,7 +160,7 @@ donor_ages <- function(
   x,
   weight = "ha",
   since = 1995,
-  data_year = 2024,
+  data_year = cef_forest_disturbance()$data_year,
   vri_update_tolerance = 10
 ) {
   since_dist <- data_year - x$MRSRD_Y
@@ -271,8 +271,12 @@ historical_epochs <- function(flag = Sys.getenv("BC_CONN_EPOCHS", "")) {
   }
 
   epochs <- suppressWarnings(as.integer(trimws(strsplit(flag, ",", fixed = TRUE)[[1]])))
-  if (anyNA(epochs) || any(epochs >= 2024L)) {
-    stop("BC_CONN_EPOCHS must be \"all\" or years before 2024, e.g. \"2005,2010\"", call. = FALSE)
+  data_year <- cef_forest_disturbance()$data_year
+  if (anyNA(epochs) || any(epochs >= data_year)) {
+    stop(
+      sprintf("BC_CONN_EPOCHS must be \"all\" or years before %d, e.g. \"2005,2010\"", data_year),
+      call. = FALSE
+    )
   }
   sort(unique(epochs))
 }

@@ -796,6 +796,13 @@ dataprep_targets <- function() {
       command = save_gpkg(forest_disturbance, district_dst(district, "forest_disturbance.gpkg")),
       format = "file"
     ),
+    ## Downstream of VRI, never upstream: anything new in VRI's own command would re-download it.
+    ## The targets that pair the two layers name it in their commands, so they wait for it, and a
+    ## mismatch stops them (`priority` cannot order it: deprecated since targets 1.10.1.9013).
+    tar_target(
+      name = vri_vintage_check,
+      command = check_vri_vintage(VRI_gpkg, forest_disturbance_gpkg, study_area)
+    ),
     ## Stand-replacing fire and insect mortality CEF does not record, from CanLaD and CanLaBS
     ## (see `R/landsat_resets.R`). The national rasters come in with the other shared inputs; the
     ## polygons are built per district on the rasters' own grid.
@@ -829,13 +836,16 @@ dataprep_targets <- function() {
     ),
     tar_terra_vect(
       name = forest_disturbance_seral_tiles,
-      command = create_forest_disturbance_seral(
-        forest_disturbance_gpkg,
-        VRI_BECNDT_gpkg,
-        study_area_tiles,
-        sifa_max,
-        landsat_resets_gpkg
-      ),
+      command = {
+        vri_vintage_check ## gate: wait for, and stop on, a VRI/CEF vintage mismatch
+        create_forest_disturbance_seral(
+          forest_disturbance_gpkg,
+          VRI_BECNDT_gpkg,
+          study_area_tiles,
+          sifa_max,
+          landsat_resets_gpkg
+        )
+      },
       pattern = map(study_area_tiles) ## no `iteration =`; see VRI_BECNDT_tiles above
     ),
     seral_chain_targets(),
@@ -1249,16 +1259,20 @@ historical_epoch_targets <- function(epochs) {
     return(list())
   }
 
-  ## `bquote()` fills in `.(c(epochs, 2024L))` from this frame; see `seral_chain_targets()`
+  ## `bquote()` fills in `.(breaks)` from this frame; see `seral_chain_targets()`
+  breaks <- c(epochs, cef_forest_disturbance()$data_year)
   eval(bquote(list(
     tar_terra_vect(
       name = forest_disturbance_history_tiles,
-      command = create_forest_disturbance_history(
-        forest_disturbance_gpkg,
-        VRI_BECNDT_gpkg,
-        study_area_tiles,
-        landsat_resets_gpkg
-      ),
+      command = {
+        vri_vintage_check ## gate; see the target
+        create_forest_disturbance_history(
+          forest_disturbance_gpkg,
+          VRI_BECNDT_gpkg,
+          study_area_tiles,
+          landsat_resets_gpkg
+        )
+      },
       pattern = map(study_area_tiles) ## no `iteration =`; see VRI_BECNDT_tiles
     ),
     ## per tile, row-bound by `targets`: no session ever holds every tile's geometry at once
@@ -1270,12 +1284,12 @@ historical_epoch_targets <- function(epochs) {
 
     ## What happened between epochs (task D8): every recorded disturbance placed in its interval, by
     ## landscape unit and BEC zone, with major events flagged -- the context each epoch-to-epoch
-    ## change is read against. The breaks are the epochs plus the 2024 data year.
+    ## change is read against. The breaks are the epochs plus the CEF data year.
     tar_target(
       name = interval_disturbance_tiles,
       command = interval_disturbance_tile(
         forest_disturbance_history_tiles,
-        .(c(epochs, 2024L)),
+        .(breaks),
         LU_gpkg,
         study_area_gpkg,
         study_area_tiles

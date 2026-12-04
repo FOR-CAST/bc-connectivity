@@ -278,8 +278,8 @@ the three districts concurrently therefore needs nothing set up
 beforehand – a bare `tar_make()` on each is enough.
 
 **Restricted layer.** The **BC Cumulative Effects Framework Forest
-Disturbance (2024)** layer (`BC_CEF_Forest_Disturbance_2024.gdb`) is a
-CEF Custom Product. It is not available through the `bcdata` package or
+Disturbance** layer (`BC_CEF_Forest_Disturbance_2025.gdb`, received
+2026-12-03) is a CEF Custom Product. It is not available through the `bcdata` package or
 the BC Data Catalogue, and it is not redistributed here. The workflow
 will stop with an error if it is missing.
 
@@ -292,7 +292,7 @@ Please describe your intended use when requesting the data. Once
 obtained, place the geodatabase in the workflow’s download directory so
 that the following path resolves:
 
-    Data/raw/BC_CEF_Forest_Disturbance_2024.gdb
+    Data/raw/BC_CEF_Forest_Disturbance_2025.gdb
 
 The workflow will then proceed normally. Note that the Forest
 Disturbance layer drives the Simple Inferred Forest Age (SIFA) and seral

@@ -1,6 +1,8 @@
 ## Back-casting stand age to an epoch. Every case has a closed-form answer: data year 2024, epoch
 ## 2010, so `shift` = 14.
 
+local_data_year(2024L)
+
 backcast_fixture <- function() {
   tibble::tribble(
     ~case                 , ~DSTRB_HIST                     , ~MRSRD_Y , ~SIFA , ~PROJ_AGE_1 ,

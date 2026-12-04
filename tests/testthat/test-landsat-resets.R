@@ -1,6 +1,8 @@
 ## Landsat resets: CanLaD/CanLaBS events CEF does not record, merged into CEF's history. Data year
 ## 2024 throughout, so a reset in year y leaves a stand 2024 - y years old.
 
+local_data_year(2024L)
+
 resets_fixture <- function() {
   tibble::tribble(
     ~case                          , ~DSTRB_HIST      , ~MRSRD_Y , ~MRSRD_A , ~SIFA , ~RESET_HIST                   ,

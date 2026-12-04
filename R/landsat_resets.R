@@ -260,7 +260,11 @@ add_landsat_resets <- function(fd, resets_gpkg, aoi, ...) {
 ## A kept event later than CEF's most recent stand-replacing disturbance becomes the new `MRSRD_Y` /
 ## `MRSRD_A`, and `SIFA` becomes the years since it, unless VRI already has the stand younger --
 ## CEF's own rule for `SIFA`.
-apply_landsat_resets <- function(x, data_year = 2024L, min_insect_age = 30) {
+apply_landsat_resets <- function(
+  x,
+  data_year = cef_forest_disturbance()$data_year,
+  min_insect_age = 30
+) {
   if (!"RESET_HIST" %in% names(x)) {
     return(x)
   }

@@ -1,4 +1,6 @@
-## The epoch seral layer: the history overlay, back-cast and classified per epoch.
+## The epoch seral layer: the history overlay, back-cast and classified per epoch. Data year 2024.
+
+local_data_year(2024L)
 
 skip_if_not_installed("terra")
 skip_if_not_installed("spatialutils")
@@ -111,6 +113,24 @@ test_that("BC_CONN_EPOCHS selects the epochs", {
   expect_equal(historical_epochs(" 2010, 2005,2010 "), c(2005L, 2010L))
   expect_error(historical_epochs("2025"), "before 2024")
   expect_error(historical_epochs("soon"), "before 2024")
+})
+
+test_that("the epoch limit and the back-cast follow the CEF release's data year", {
+  local_data_year(2025L)
+  expect_equal(historical_epochs("2024"), 2024L)
+  expect_error(historical_epochs("2025"), "before 2025")
+
+  ## at the data year the back-cast is the identity, whichever year that is
+  x <- data.frame(
+    SIFA = 40,
+    MRSRD_Y = NA_real_,
+    MRSRD_A = NA_character_,
+    DSTRB_HIST = NA_character_,
+    PROJ_AGE_1 = 40,
+    NDT_BEC = "NDT3-SBS"
+  )
+  expect_equal(backcast_age(x, epoch = 2025)$SIFA, 40)
+  expect_equal(backcast_age(x, epoch = 2015)$SIFA, 30)
 })
 
 test_that("an epoch draws only from donors disturbed after it", {
