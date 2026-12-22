@@ -151,3 +151,10 @@ test_that("a bounded epoch is compared as current, drawn and its variants, by ta
 test_that("no bounds builds no targets", {
   expect_equal(lost_age_bound_targets(lost_age_bounds("", epochs = 1995L)), list())
 })
+
+test_that("bounds set without the epochs they bound are refused by the factories", {
+  ## the default `bounds` is lazy; an early return on no epochs once skipped the check entirely
+  withr::local_envvar(BC_CONN_LOST_AGE_BOUNDS = "1995")
+  expect_error(historical_epoch_targets(integer(0)), "BC_CONN_EPOCHS does not build")
+  expect_error(historical_omniscape_targets(integer(0)), "BC_CONN_EPOCHS does not build")
+})
