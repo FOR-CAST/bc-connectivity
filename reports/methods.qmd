@@ -150,6 +150,7 @@ Against the provincial aerial overview survey [@BCDC:pest_infestation; @Westfall
 More than half the beetle-attacked area in each district is dated over five years late, which would place a beetle kill one or two dates late in the historical series (@sec-history).
 Each beetle event is therefore given the first year the survey mapped mountain pine beetle, at any severity and from 1995 on, anywhere in its polygon.
 An event keeps its own year where that is earlier, or where the survey mapped no beetle in the polygon (1 to 6% of the beetle-attacked area).
+Events the layer records without a year stay undated, and, as in the layer itself, are not counted as stand-replacing.
 Where very severe beetle attack is a stand's most recent stand-replacing disturbance, that date moves too, and so does the stand's age wherever the layer had derived the age from it.
 The survey's first year is when attack was first seen in the area, so some stands will now be dated a few years early rather than several years late.
 

@@ -29,7 +29,7 @@ test_that("each case back-dates to its closed-form history, MRSRD and age", {
       "2004_IBM_V_VRI,2008_CUT_N_VRI",
       "2002_IBM_V_VRI", ## never moved later
       "2012_IBM_V_VRI",
-      "2006_IBM_V_VRI", ## an undated event takes the survey year
+      "NA_IBM_V_VRI", ## an undated event stays undated
       "2006_IBM_V_VRI,2006_IBM_L_VRI",
       "2010_CUT_N_VRI"
     )
@@ -95,4 +95,33 @@ test_that("a back-dated beetle event lets the Landsat merge drop the same kill",
   expect_equal(after$DSTRB_HIST, "2004_IBM_V_VRI")
   expect_equal(after$MRSRD_Y, 2004)
   expect_equal(after$SIFA, 21)
+})
+
+test_that("an undated beetle event stays undated, so it cannot suppress a Landsat kill", {
+  ## CEF does not count an undated event as a reset (MRSRD_Y is NA, SIFA from VRI). Dating it would
+  ## make the Landsat merge and the back-cast read it as one, while MRSRD and SIFA still say not.
+  x <- data.frame(
+    DSTRB_HIST = "NA_IBM_V_VRI",
+    MRSRD_Y = NA_real_,
+    MRSRD_A = NA_character_,
+    SIFA = 140,
+    RESET_HIST = "2007_INS_H_LS"
+  )
+  dated <- backdate_beetle(x, 2006L, data_year = 2025L)
+  expect_equal(dated$DSTRB_HIST, "NA_IBM_V_VRI")
+  expect_identical(latest_reset(dated$DSTRB_HIST, 2010L, cef_reset_rule()), NA_integer_)
+
+  out <- apply_landsat_resets(dated, data_year = 2025L)
+  expect_equal(out$MRSRD_Y, 2007)
+  expect_equal(out$SIFA, 18)
+})
+
+test_that("MRSRD moves only with a dated beetle event at that year", {
+  ## a row whose MRSRD names beetle but whose only beetle token is undated: nothing in the history
+  ## moves, so MRSRD and SIFA must not either
+  x <- data.frame(DSTRB_HIST = "NA_IBM_V_VRI", MRSRD_Y = 2012, MRSRD_A = "IBM", SIFA = 13)
+  out <- backdate_beetle(x, 2005L, data_year = 2025L)
+  expect_equal(out$DSTRB_HIST, "NA_IBM_V_VRI")
+  expect_equal(out$MRSRD_Y, 2012)
+  expect_equal(out$SIFA, 13)
 })

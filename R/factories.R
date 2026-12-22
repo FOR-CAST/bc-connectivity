@@ -1239,6 +1239,9 @@ dataprep_targets <- function() {
 #'
 #' @returns list of targets
 historical_epoch_targets <- function(epochs, bounds = lost_age_bounds(epochs = epochs)) {
+  ## before the early return: `bounds` is a lazy default, and it is what rejects a
+  ## BC_CONN_LOST_AGE_BOUNDS naming an epoch BC_CONN_EPOCHS does not build
+  force(bounds)
   if (length(epochs) == 0L) {
     return(list())
   }
@@ -1586,6 +1589,9 @@ omniscape_run_targets <- function(epoch = FALSE, suffix = quote(epoch)) {
 #'
 #' @returns list of targets
 historical_omniscape_targets <- function(epochs, bounds = lost_age_bounds(epochs = epochs)) {
+  ## before the early return: `bounds` is a lazy default, and it is what rejects a
+  ## BC_CONN_LOST_AGE_BOUNDS naming an epoch BC_CONN_EPOCHS does not build
+  force(bounds)
   if (length(epochs) == 0L) {
     return(list())
   }
