@@ -637,7 +637,7 @@ Access dates are those on which the Cariboo-Chilcotin analysis retrieved them.
 | Landscape units | summaries | @BCDC:landscape_units |
 | Natural resource districts | study area | @BCDC:nr_districts |
 
-Two further layers are retrieved but used in no connectivity surface: the CEF human disturbance layer and the wildland-urban interface buffer.
+One further layer is retrieved but used in no connectivity surface: the wildland-urban interface buffer.
 
 # Model settings {#sec-app-settings}
 

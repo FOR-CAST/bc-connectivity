@@ -65,10 +65,6 @@ SHARED_INPUT_SOURCES <- c(
         "/store/land/landcover/landcover-2020-classification.tif"
       ),
       file = "landcover-2020-classification.tif"
-    ),
-    cef_human_disturbance = list(
-      url = "https://coms.api.gov.bc.ca/api/v1/object/ecea4b04-055a-49d1-8910-60d726d2d1bf",
-      file = "BC_CEF_Human_Disturbance_2023.zip"
     )
   ),
   landsat_input_sources()
@@ -295,26 +291,6 @@ prefetch_shared_inputs <- function(dest_dir, sources = SHARED_INPUT_SOURCES) {
     character(1),
     USE.NAMES = FALSE
   )
-
-  ## The CEF human-disturbance layer is read from the geodatabase inside the zip. Extract to a
-  ## private directory and rename it into place, for the same reason the downloads do: a partial
-  ## extraction left at the final path would be indistinguishable from a complete one.
-  cef_dir <- file.path(dest_dir, "BC_CEF_Human_Disturbance_2023")
-
-  if ("cef_human_disturbance" %in% names(sources) && !dir.exists(cef_dir)) {
-    staging <- file.path(dest_dir, paste0(".extract-", Sys.getpid()))
-    on.exit(unlink(staging, recursive = TRUE), add = TRUE)
-    fs::dir_create(staging)
-
-    archive::archive_extract(
-      file.path(dest_dir, "BC_CEF_Human_Disturbance_2023.zip"),
-      dir = staging
-    )
-
-    if (!file.rename(file.path(staging, basename(cef_dir)), cef_dir)) {
-      stop("could not move the extracted CEF human-disturbance data into place", call. = FALSE)
-    }
-  }
 
   fetched
 }

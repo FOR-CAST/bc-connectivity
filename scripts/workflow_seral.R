@@ -20,7 +20,6 @@ DiagrammeR::grViz(
       label = 'Forest Age'
       bgcolor = lavender
       
-      hum_dist [label = 'Human\nDisturbance', shape = cylinder, style = dashed, fillcolor = linen]
       HFLB [label = 'Historically\nForested\nLand Base', shape = cylinder, style = dashed, fillcolor = linen]
       HFLB_age [label = 'HFLB Age', shape = cds, style = dashed, fillcolor = cadetblue2]
       SIFA [label = 'SIFA', shape = cds, fillcolor = cadetblue2]
@@ -53,7 +52,7 @@ DiagrammeR::grViz(
     for_dist -> SIFA -> seral
     for_dist -> HFLB_age -> seral [constraint = false, style = dashed]
     {insect, fire, cut} -> for_dist
-    {hum_dist, HFLB} -> HFLB_age [style = dashed]
+    HFLB -> HFLB_age [style = dashed]
     {NDT, BEC, seral_tbl, seral_ply} -> seral
     cut -> NDT [constraint = false, style = invis]
 
