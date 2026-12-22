@@ -83,6 +83,25 @@ DISTRICTS <- c(quesnel = "Quesnel", chilcotin = "Cariboo-Chilcotin", hundred_mil
 cov_dir <- file.path(.root, "Outputs", "cef-coverage")
 cov_ok <- all(file.exists(file.path(cov_dir, paste0(names(DISTRICTS), ".tif"))))
 prov_ok <- all(file.exists(file.path(cov_dir, c("province_fsg.tif", "province_boundary.gpkg"))))
+
+## Roads at each date (@sec-roads-epoch), from each district's `roads_by_epoch.csv`. Lengths are
+## within the unbuffered district, for the roads that reach the resistance surface.
+roads_ep <- do.call(rbind, lapply(names(DISTRICTS), function(k) {
+  x <- utils::read.csv(file.path(.root, "Outputs", k, "roads_by_epoch.csv"))
+  cbind(district = k, x)
+}))
+road_km <- function(k, epoch = NA, col = "km", award = NULL) {
+  rows <- roads_ep$district == k &
+    (if (is.na(epoch)) is.na(roads_ep$epoch) else roads_ep$epoch %in% epoch)
+  if (!is.null(award)) rows <- rows & roads_ep$award_year %in% award
+  sum(roads_ep[[col]][rows])
+}
+road_pct <- function(x) ifelse(x == 0, "0%", ifelse(x < 0.5, "<1%", paste0(round(x), "%")))
+road_dated <- function(k) road_pct(100 * road_km(k, col = "km_dated") / road_km(k))
+## removed at an epoch: present today but not then, optionally only roads with a given award year
+road_removed <- function(k, epoch, award = NULL) {
+  road_km(k, epoch, "km", award) - road_km(k, epoch, "km_present", award)
+}
 ```
 
 ::: {.callout-warning}
@@ -109,7 +128,7 @@ Where the record does not hold the age a stand had before it was harvested or bu
 Every historical landscape then goes through exactly the same patch, resistance and connectivity steps as the present one, so the dates are comparable by construction.
 A table of the disturbances between each pair of dates accompanies the series, flagging events large enough to explain a change.
 
-The main uncertainties are insect mortality, where the CEF and Landsat records agree poorly with each other; the share of the historical landscape whose age has to be filled in, which grows from about a quarter at 2005 to about a third at 1995; and roads, whose construction dates are largely unrecorded.
+The main uncertainties are insect mortality, where the CEF and Landsat records agree poorly with each other; the share of the historical landscape whose age has to be filled in, which grows from about a quarter at 2005 to about a third at 1995; and roads, whose construction dates are recorded for only about a third of their length.
 @sec-open lists the decisions still open.
 
 # Study area and scope {#sec-area}
@@ -554,12 +573,41 @@ It changed old forest by 4 ha and left the connectivity maps unchanged.
 
 ## What is held constant
 
-Only forest age changes between dates.
-Roads, railways, water and every designated area are taken as they are today.
-For water this is a reasonable approximation.
-For roads it is not: the Cariboo consolidated roads layer records the current network, mostly without construction dates, and decommissioned roads are absent.
-Road-driven change is therefore absent from the series as it stands.
-Dating the roads that carry tenure award dates, and treating the rest as present throughout, is planned, and would make road-driven change a lower bound rather than absent.
+Forest age and roads change between dates.
+Railways, water and every designated area are taken as they are today, which for water is a reasonable approximation.
+
+## Roads at each date {#sec-roads-epoch}
+
+The Cariboo consolidated roads layer records the current network and no construction date; the date it carries is when each line was digitised.
+Decommissioned roads are absent from it.
+The best available date is the award of a forest tenure road section -- a road permit or Forest Service road -- lying on the same alignment [@BCDC:ftenroads].
+A road is dated by the earliest award within 20 m of it, sampled every 50 m, when at least half its length, and more than 40 m of it, is matched.
+A section that crosses a dated road counts too, so such a road can take an earlier date from a road it crosses, which keeps it in at more dates; a junction alone, under 40 m, cannot date a road.
+That dates `r road_dated("quesnel")` of road length in Quesnel, `r road_dated("hundred_mile")` in 100 Mile House and `r road_dated("chilcotin")` in Cariboo-Chilcotin, almost all of it road permits; non-status roads, about half of all road length, are rarely dated.
+
+A dated road is removed from a date when its award is later than that date, unless the road had already been digitised by then: a road on an air photo existed, whatever the award says.
+Undated roads are kept at every date.
+Road-driven change is therefore a lower bound.
+
+```{r}
+#| label: tbl-roads-epoch
+#| tbl-cap: "Road length removed from each date, as a share of today's network, within the unbuffered district."
+t <- data.frame(Date = epochs)
+for (k in names(DISTRICTS)) {
+  t[[DISTRICTS[[k]]]] <- vapply(
+    epochs,
+    function(e) road_pct(100 * road_removed(k, e) / road_km(k)),
+    character(1)
+  )
+}
+knitr::kable(t, align = c("l", rep("r", length(DISTRICTS))))
+```
+
+Award dates are administrative, and some single days carry a large share of the matched length.
+In Quesnel, roads awarded in 2004, mostly on one day, make up `r num(road_removed("quesnel", 2000, award = 2004))` of the `r num(road_removed("quesnel", 2000))` km removed at 2000.
+The CEF data steward attributes the rise in roads around that time to the increase in harvest, and the road building that came with it, during the mountain pine beetle outbreak, which peaked a little later (pers. comm., 7 December 2026).
+TRIM II updates were also added to the roads layer in that period; they change when roads were digitised, and under this rule a digitising date can only keep a road at a date, never remove it.
+The 2004 awards are therefore used as recorded.
 
 ## Disturbance between dates
 
@@ -589,7 +637,7 @@ The back-cast also shifts each age once, so it cannot reset a stand twice.
 On about 4,000 to 52,000 ha per district, the inventory age carried in the CEF layer is decades older than the time since a recorded harvest or fire.
 These are real disturbances -- mostly harvest and the 2017 and 2018 fires -- that the CEF layer's copy of the inventory predates: the current inventory gives the same harvest year on almost all of the harvested area, the provincial cutblock layer records the harvest, and the current inventory ages match the time since disturbance.
 The older age is the stand's age before the disturbance, which is how the back-cast uses it.
-Road change is absent (above).
+Road change is a lower bound (above).
 
 **Inputs.**
 One departure from the original assessment needs a decision (@sec-resistance): keeping roads of unknown type rather than excluding them.
@@ -627,6 +675,7 @@ Access dates are those on which the Cariboo-Chilcotin analysis retrieved them.
 | Leading Group, Cariboo | fir/pine split of IDF in NDT 4 | @BCDC:leading_group |
 | 2020 Land Cover of Canada | analysis grid | @NRCan:LCC2020 |
 | Cariboo Consolidated Roads | resistance, source | @BCDC:roads |
+| Forest Tenure Road Section Lines | road dates for the historical series | @BCDC:ftenroads |
 | Railway track lines | resistance, source | @BCDC:railways |
 | Freshwater Atlas lakes, rivers, streams, wetlands | resistance, source | @BCDC:lakes; @BCDC:rivers; @BCDC:streams; @BCDC:wetlands |
 | Parks and protected areas | summaries | @BCDC:parks |
@@ -674,6 +723,7 @@ For readers who will run or extend the pipeline.
 | Categories | `connectivity_category_rasters()` |
 | Zonal summaries | `zonal_summaries()` |
 | Historical dates | `historical_epochs()`; `BC_CONN_EPOCHS` |
+| Roads at each date | `date_roads()`, `road_present_at()`, `roads_by_epoch()` in `R/roads_epochs.R`; output `roads_by_epoch.csv` |
 | Landsat resets | `landsat_reset_cells()`, `landsat_reset_polygons()`, `write_landsat_resets()`, `apply_landsat_resets()` in `R/landsat_resets.R`; fetched by `prefetch_shared_inputs()` |
 | Coverage map and areas | `scripts/cef_coverage_map.R` |
 | Age reconstruction | `backcast_age()`, `stand_reset_rule()` |
