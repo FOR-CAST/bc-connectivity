@@ -9,11 +9,12 @@
 ## Landsat insect events -- dropped as duplicates only within two years of a CEF reset -- were kept
 ## beside the CEF events that record the same kill.
 ##
-## Each CEF beetle event therefore takes the first year the survey mapped mountain pine beetle
+## Each dated CEF beetle event therefore takes the first year the survey mapped mountain pine beetle
 ## anywhere in its polygon (1995 on), or keeps its own year where that is earlier or the survey has
 ## no match (1-6% of the area). The rewrite is done once, on the whole CEF layer as it is saved, so
 ## the current condition and every epoch read the same record. The first survey year is when attack
-## was first seen nearby; some stands will be dated a few years early.
+## was first seen nearby; some stands will be dated a few years early. Undated events (`NA_IBM_`)
+## stay undated: CEF does not count them as resets, and neither does anything downstream.
 
 ## The AOS release this pipeline is built against: the catalogue's full download of the Pest
 ## Infestation Polygons, 1959 on. The URL always serves the latest release, so a fetch stops if the
@@ -155,12 +156,13 @@ first_survey_year <- function(fd, survey) {
 
 #' Move CEF beetle events back to the first survey year
 #'
-#' Per row, every `IBM` event in `DSTRB_HIST` takes the earlier of its own year and `survey_year`
-#' (an undated event takes `survey_year`). Where CEF's most recent stand-replacing disturbance
-#' (`MRSRD_*`) is a beetle event that moves, it moves with it -- unless another stand-replacing event
-#' in the history now falls between the two years, which then becomes the most recent. `SIFA` follows
-#' `MRSRD_Y` wherever CEF had set it from it (`SIFA == data_year - MRSRD_Y`); where VRI had the stand
-#' younger, it is kept.
+#' Per row, every dated `IBM` event in `DSTRB_HIST` takes the earlier of its own year and
+#' `survey_year`. An undated event is left undated: CEF does not count it as a reset, and a date
+#' here would make the Landsat merge and the back-cast read it as one while `MRSRD_*` and `SIFA`
+#' say not. Where CEF's most recent stand-replacing disturbance (`MRSRD_*`) is a dated beetle event
+#' that moves, it moves with it -- unless another stand-replacing event in the history now falls
+#' between the two years, which then becomes the most recent. `SIFA` follows `MRSRD_Y` wherever CEF
+#' had set it from it (`SIFA == data_year - MRSRD_Y`); where VRI had the stand younger, it is kept.
 #'
 #' @param x data frame with `DSTRB_HIST`, `MRSRD_Y`, `MRSRD_A` and `SIFA`.
 #' @param survey_year integer per row of `x`, from [first_survey_year()]; NA leaves a row alone.
@@ -185,19 +187,21 @@ backdate_beetle <- function(
   tokens <- strsplit(x$DSTRB_HIST[rows], ",", fixed = TRUE)
   id <- rep(seq_along(tokens), lengths(tokens))
   tok <- unlist(tokens, use.names = FALSE)
-  m <- regmatches(tok, regexec("^\\s*([0-9]{4}|NA)_IBM_", tok))
+  m <- regmatches(tok, regexec("^\\s*([0-9]{4})_IBM_", tok))
   is_ibm <- lengths(m) == 2L
   yr <- suppressWarnings(as.integer(vapply(m[is_ibm], `[`, character(1), 2L)))
   s <- survey_year[rows][id[is_ibm]]
-  new_yr <- ifelse(is.na(yr), s, pmin(yr, s))
+  ## rows whose `MRSRD_Y` is one of their dated beetle events, the only ones whose MRSRD may move
+  dated_mrsrd <- seq_along(rows) %in% id[is_ibm][yr == x$MRSRD_Y[rows][id[is_ibm]]]
+  new_yr <- pmin(yr, s)
   ## `sub()` takes one replacement, so the year is cut off and the new one pasted on
-  tok[is_ibm] <- paste0(new_yr, sub("^\\s*([0-9]{4}|NA)", "", tok[is_ibm]))
+  tok[is_ibm] <- paste0(new_yr, sub("^\\s*[0-9]{4}", "", tok[is_ibm]))
   x$DSTRB_HIST[rows] <- vapply(split(tok, id), paste, character(1), collapse = ",")
 
   ## CEF's latest reset, where it is a beetle event that has moved
   old <- x$MRSRD_Y[rows]
   s <- survey_year[rows]
-  moved <- which(x$MRSRD_A[rows] %in% "IBM" & !is.na(old) & old > 0 & s < old)
+  moved <- which(x$MRSRD_A[rows] %in% "IBM" & dated_mrsrd & !is.na(old) & old > 0 & s < old)
   if (length(moved) == 0L) {
     return(x)
   }
