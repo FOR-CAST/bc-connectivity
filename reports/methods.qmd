@@ -377,7 +377,7 @@ v <- tibble::tribble(
   "Highway, arterial", "1000", "0", "250",
   "Local, recreation, driveway", "750", "0", "50",
   "Forest service road (resource, forestry tenure)", "750", "0", "50",
-  "Resource road, other tenure", "500", "0.5", "25",
+  "Resource road, other or no tenure", "500", "0.5", "25",
   "Trail, other, unknown", "500", "0.5", "25",
   "Railway", "750", "0", "50",
   "Lake, river", "1000", "0", "--",

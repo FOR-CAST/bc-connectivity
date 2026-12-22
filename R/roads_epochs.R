@@ -184,15 +184,13 @@ roads_at_epoch <- function(roads_dated, epoch) {
   roads_dated[road_present_at(roads_dated$award_year, roads_dated$capture_year, epoch), ]
 }
 
-## Which roads `create_roads_railways()` puts on the resistance and source surfaces: resource roads
-## with a tenure code, and the types in its lookup. Its filters drop everything else, including
-## resource roads with no tenure code (`!= "ftaFSR"` is `NA` for them). Kept in step with it by a
-## test.
+## Which roads `create_roads_railways()` puts on the resistance and source surfaces: resource roads,
+## and the types in its lookup; planned, retired, rail (`RR`) and airstrip (`AIR`) lines and lines
+## with no type are left off. Kept in step with it by a test.
 roads_in_surface <- function(roads) {
   type <- roads$TRANSPORT_LINE_TYPE_CODE
-  tenure <- roads$TRANSPORT_LINE_TENURE_TYPE_CODE
   surface_types <- c("HWY", "AC", "LOC", "REC", "DRV", "TRL", "TRS", "OTH", "UNK")
-  (type %in% "RES" & !is.na(tenure)) | type %in% surface_types
+  type %in% c("RES", surface_types)
 }
 
 #' Road length present at each epoch, by type and tenure

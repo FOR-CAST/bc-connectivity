@@ -838,10 +838,12 @@ create_roads_railways <- function(roads, railways) {
     dplyr::filter(TRANSPORT_LINE_TYPE_CODE == "RES", TRANSPORT_LINE_TENURE_TYPE_CODE == "ftaFSR") |>
     dplyr::mutate(Resistance = 750, Buffer = 50, SourceWt = 0)
 
+  ## including resource roads with no tenure code: `!= "ftaFSR"` alone is NA for them, and
+  ## `filter()` drops NA rows, which left them off the surfaces entirely
   roads_res_low <- roads |>
     dplyr::filter(
       TRANSPORT_LINE_TYPE_CODE == "RES",
-      TRANSPORT_LINE_TENURE_TYPE_CODE != "ftaFSR"
+      is.na(TRANSPORT_LINE_TENURE_TYPE_CODE) | TRANSPORT_LINE_TENURE_TYPE_CODE != "ftaFSR"
     ) |>
     dplyr::mutate(Resistance = 500, Buffer = 25, SourceWt = 0.5)
 

@@ -949,6 +949,34 @@ stand, as the methods report describes. This moves the figures above by
 at most 33 ha (early seral) and every connectivity category by at most 1
 ha.
 
+## Corrections (2026-12)
+
+Resource roads with no tenure code were left off the resistance and
+source-weight surfaces. The filter for non-FSR resource roads compared
+the tenure code with `!=`, which is `NA` when the code is missing, and
+`filter()` drops `NA` rows. They are now treated like other non-FSR
+resource roads (Resistance 500, SourceWt 0.5).
+
+Measured on the Quesnel NRD at 90 m: 697 road features are added (200 km
+in the buffered study area, 85 km inside the district), and 780 of
+7,696,260 composite resistance cells change (632 ha, 0.010%). Mean
+composite resistance moves from 785.990 to 785.954, and mean source
+weight is unchanged to three decimals.
+
+Connectivity inside the district, from both Omniscape runs repeated on
+the corrected composites (local radius 29 px, regional 477 px, at 90 m):
+
+| Quantity | Local | Regional |
+| --- | --- | --- |
+| Mean cumulative current | +0.002% | +0.002% |
+| Pixels in the same connectivity category | 99.989% | 99.987% |
+| Impeded | -70 ha | -46 ha |
+| Diffuse | +88 ha | +47 ha |
+| Intensified | -13 ha | +10 ha |
+| Channelized | -5 ha | -11 ha |
+
+The Omniscape radii were not changed.
+
 # Using this repository
 
 ## Getting the code

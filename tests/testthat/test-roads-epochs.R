@@ -244,5 +244,8 @@ test_that("roads_in_surface() keeps exactly the roads create_roads_railways() ke
   kept <- create_roads_railways(roads, railways)
 
   expect_setequal(stats::na.omit(kept$id), roads$id[roads_in_surface(roads)])
-  expect_identical(roads$id[roads_in_surface(roads)], c(1L, 2L, 4L, 5L, 10L))
+  ## resource roads with no tenure code (id 3) are on the surfaces, as low-use resource roads
+  expect_identical(roads$id[roads_in_surface(roads)], c(1L, 2L, 3L, 4L, 5L, 10L))
+  expect_identical(kept$Resistance[kept$id %in% 3L], 500)
+  expect_identical(kept$SourceWt[kept$id %in% 3L], 0.5)
 })
