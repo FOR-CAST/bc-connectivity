@@ -981,6 +981,39 @@ dataprep_targets <- function() {
       command = save_gpkg(roads_railways, district_dst(district, "roads_railways.gpkg")),
       format = "file"
     ),
+    ## Roads dated by tenure award (task D3, issue #16), in every district whether or not it builds
+    ## epochs: `roads_by_epoch.csv` covers every date for the methods report, and Quesnel has no
+    ## historical series. Only the per-epoch road rasters (`historical_epoch_targets()`) need
+    ## `BC_CONN_EPOCHS`. Downloaded again rather than taken from `roads`, whose download drops the
+    ## capture date: widening that one would rebuild the current condition.
+    tar_target(
+      name = ften_road_sections,
+      command = get_ften_road_sections(study_area_buffered_LCC, LCC)
+    ),
+    tar_target(
+      name = roads_with_capture,
+      command = get_roads_with_capture(study_area_buffered_LCC, LCC)
+    ),
+    tar_target(
+      name = roads_dated,
+      command = date_roads(check_same_roads(roads_with_capture, roads), ften_road_sections),
+      ## A changed roads layer stops this branch and what reads it, not the rest of the run: Quesnel
+      ## builds this without building epochs.
+      error = "continue"
+    ),
+    tar_target(
+      name = roads_dated_gpkg,
+      command = save_gpkg(roads_dated, district_dst(district, "roads_dated.gpkg")),
+      format = "file"
+    ),
+    tar_target(
+      name = roads_by_epoch_csv,
+      command = write_roads_by_epoch(
+        roads_by_epoch(roads_dated, historical_epochs("all"), study_area),
+        file.path(district_path("outputs", district), "roads_by_epoch.csv")
+      ),
+      format = "file"
+    ),
 
     ## patch statistics / summaries
     ##
@@ -1227,8 +1260,10 @@ dataprep_targets <- function() {
 #' whole of [seral_chain_targets()] again, under `tar_map()`: target names gain the epoch as a
 #' suffix (`resistance_composite_2005`) and so do the files they write.
 #'
-#' Roads and every non-forest layer are shared with the current condition. Dating roads by tenure
-#' (task D3) is not done yet, so road-driven change is absent from the series, not just a lower bound.
+#' Roads are filtered per epoch (task D3, issue #16) from `roads_dated`, which every district builds:
+#' roads dated by a later tenure award, and captured after the epoch, are dropped; undated roads are
+#' kept, so road-driven change is a lower bound. See `R/roads_epochs.R`. Railways and every
+#' non-forest layer are shared with the current condition.
 #'
 #' A bounded epoch (issue #14) is built twice more, with every lost stand at the donor 10th and then
 #' 90th percentile instead of a draw, under a second `tar_map()` named by `variant` (`1995_q10`). A
@@ -1306,7 +1341,40 @@ historical_epoch_targets <- function(epochs, bounds = lost_age_bounds(epochs = e
         ),
         pattern = map(forest_disturbance_history_tiles, study_area_tiles)
       ),
-      seral_chain_targets(epoch = TRUE)
+      seral_chain_targets(epoch = TRUE),
+
+      ## The epoch's road network. Same names as the current condition's targets, so `tar_map()`
+      ## points the epoch composites in `seral_chain_targets()` at these instead.
+      tar_target(
+        name = roads_railways,
+        command = create_roads_railways(roads_at_epoch(roads_dated, epoch), railways)
+      ),
+      tar_target(
+        name = resistance_roads_railways,
+        command = create_resistance_raster(
+          polys = roads_railways,
+          rasterToMatch = LCC_agg,
+          dst = district_dst(district, paste0("resistance_roads_", epoch, ".tif"), type = "rasters")
+        ),
+        format = "file",
+        pattern = map(LCC_agg),
+        iteration = "list"
+      ),
+      tar_target(
+        name = sourcewt_roads_railways,
+        command = create_sourcewt_raster(
+          polys = roads_railways,
+          rasterToMatch = LCC_agg,
+          dst = district_dst(
+            district,
+            paste0("sourcewt_roads_railways_", epoch, ".tif"),
+            type = "rasters"
+          )
+        ),
+        format = "file",
+        pattern = map(LCC_agg),
+        iteration = "list"
+      )
     ),
 
     lost_age_bound_targets(bounds)
@@ -1351,7 +1419,15 @@ lost_age_bound_targets <- function(bounds) {
 
   list(
     tarchetypes::tar_map(
-      values = list(epoch = bounds$epoch, variant = bounds$variant, lost_prob = bounds$lost_prob),
+      ## The variant's composites read its epoch's road rasters (issue #16): `tar_map()` substitutes
+      ## these symbols for the current condition's names in every command and pattern.
+      values = list(
+        epoch = bounds$epoch,
+        variant = bounds$variant,
+        lost_prob = bounds$lost_prob,
+        resistance_roads_railways = rlang::syms(paste0("resistance_roads_railways_", bounds$epoch)),
+        sourcewt_roads_railways = rlang::syms(paste0("sourcewt_roads_railways_", bounds$epoch))
+      ),
       names = "variant",
       tar_terra_vect(
         name = forest_disturbance_seral_tiles,
