@@ -91,7 +91,7 @@ Environment variables control how much of the machine the run takes:
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `BC_CONN_AGG_FACTORS` | *(per district)* | set the resolutions directly, e.g. `1` for 30 m alone or `1 3` for both. Overrides `BC_CONN_RESOLUTION_STUDY`. |
-| `BC_CONN_EPOCHS` | unset | historical epochs to build in the `dataprep` projects: `all` (1995 to 2020, every 5 years) or a list such as `1995,2005`. Each re-runs the patch chain from back-cast stand ages; 2025 is the current condition. Also writes `interval_disturbance.csv`, the disturbance between epochs by landscape unit and BEC zone. |
+| `BC_CONN_EPOCHS` | unset | historical epochs to build in the `dataprep` projects: `all` (1995 to 2020, every 5 years) or a list such as `1995,2005`. Each re-runs the patch chain from back-cast stand ages; 2025 is the current condition. Also writes `interval_disturbance.csv`, the disturbance between epochs by landscape unit and BEC zone. Each epoch's roads are today's minus those dated, by tenure road award, after it; every district writes the dates (`roads_dated.gpkg`) and the road length at each date (`roads_by_epoch.csv`), with or without epochs. |
 | `BC_CONN_JULIA_THREADS` | *(per configuration)* | Julia threads per Omniscape run. Unset, each run is sized from its window: 8 threads for small windows (more threads make those *slower*), 16 for medium, 64 for large. Set it to force one value everywhere. |
 | `BC_CONN_JULIA_THREADS_MAX` | `64` | ceiling on that per-configuration choice, and so on memory, which is linear in threads: 2.32 GB/thread at the old 90 m regional radius of 477 cells, and an estimated 2.8 GB/thread at the current 556. Set it on a shared host instead of forcing `BC_CONN_JULIA_THREADS`, which would also slow the small-window runs. |
 | `BC_CONN_LOST_AGE_BOUNDS` | unset | historical epochs to bound for the filled (imputed) pre-disturbance ages: `all` or a list such as `1995`, each also in `BC_CONN_EPOCHS`. Each bounded epoch is built twice more, with every filled stand at the 10th and then the 90th percentile of its donor ages, through the patch chain and, in the `omniscape` projects, Omniscape. Writes `lost_age_bounds_<epoch>_landscape.csv` and `lost_age_bounds_<epoch>_current.csv`, comparing them with the drawn epoch and the current condition. Set it the same way for both projects of a district. |
@@ -209,6 +209,8 @@ All vector data layers were projected to a common CRS and clipped to a boundary 
 **Anthropogenic Disturbance Features:**
 
 - Cariboo Consolidated Roads [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/cariboo-consolidated-roads);
+
+- Forest Tenure Road Section Lines (award dates, for roads in the historical epochs) [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/forest-tenure-road-section-lines);
 
 - Railway Track Lines [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/4ff93cda-9f58-4055-a372-98c22d04a9f8);
 
@@ -588,6 +590,28 @@ The Omniscape radii were not changed.
 
 The CEF disturbance layer also overlaps itself (77 ha around Quesnel), so some land was counted twice; each overlap now goes to the youngest stand, as the methods report describes.
 This moves the figures above by at most 33 ha (early seral) and every connectivity category by at most 1 ha.
+
+## Corrections (2026-12)
+
+Resource roads with no tenure code were left off the resistance and source-weight surfaces.
+The filter for non-FSR resource roads compared the tenure code with `!=`, which is `NA` when the code is missing, and `filter()` drops `NA` rows.
+They are now treated like other non-FSR resource roads (Resistance 500, SourceWt 0.5).
+
+Measured on the Quesnel NRD at 90 m: 697 road features are added (200 km in the buffered study area, 85 km inside the district), and 780 of 7,696,260 composite resistance cells change (632 ha, 0.010%).
+Mean composite resistance moves from 785.990 to 785.954, and mean source weight is unchanged to three decimals.
+
+Connectivity inside the district, from both Omniscape runs repeated on the corrected composites (local radius 29 px, regional 477 px, at 90 m):
+
+| Quantity | Local | Regional |
+| --- | --- | --- |
+| Mean cumulative current | +0.002% | +0.002% |
+| Pixels in the same connectivity category | 99.989% | 99.987% |
+| Impeded | -70 ha | -46 ha |
+| Diffuse | +88 ha | +47 ha |
+| Intensified | -13 ha | +10 ha |
+| Channelized | -5 ha | -11 ha |
+
+The Omniscape radii were not changed.
 
 # Using this repository
 

@@ -83,6 +83,7 @@ Before 2026-11-03 it saw them only through the config, which holds their paths, 
 Adding that argument changed the run's command, so **Quesnel's Omniscape runs show as outdated without needing a rerun**: its composites have not changed since those runs.
 Do not rerun them for that reason alone.
 They do need rerunning for a different reason: issue #29 replaced their radii (42.9 km and 2.6 km) with 50 km, 10.3 km and 2.1 km, as for every district and epoch.
+The 2026-12 correction (resource roads with no tenure code) does change Quesnel's composites, on 780 cells, so after it the runs are outdated for a real reason.
 
 This is a shared machine.
 Check free RAM, load average, and what else is running before starting a long job, and cap `BC_CONN_WORKERS` accordingly rather than taking every core.
@@ -131,7 +132,7 @@ Rscript-4.5.3 scripts/validate-projects.R
 
 It runs in CI too, so a pull request gets the same check.
 
-`tar_manifest()` is the core of it: it builds the whole pipeline definition, so it catches what `tar_validate()` catches, and the target count is a useful regression signal in itself -- dataprep is 106 for every district and each omniscape project is 24.
+`tar_manifest()` is the core of it: it builds the whole pipeline definition, so it catches what `tar_validate()` catches, and the target count is a useful regression signal in itself -- dataprep is 111 for every district and each omniscape project is 24.
 
 The script adds the check `targets` does not do: that every symbol a command references actually **resolves** -- to a target in the same project, to something the project script binds, to something `tar_source()` defined, or to the search path.
 Nothing else catches a command naming a target that belongs to a *different* project.
@@ -139,8 +140,8 @@ Nothing else catches a command naming a target that belongs to a *different* pro
 It went unnoticed because the function returns early when no runs exist and R's lazy evaluation never forced the arguments, so the target reported as built without ever having read a layer.
 `connectivity_categories` failed the same way for the same reason.
 **A target that returns early on an empty input is not evidence that its arguments resolve.**
-Three environment variables move those counts on purpose: `BC_CONN_INTERPATCH_DISTANCES=1` adds the interpatch-distance chain, taking dataprep to 115; `BC_CONN_RESOLUTION_STUDY=1` adds Quesnel's 30 m series, which changes branch counts but not target counts; and `BC_CONN_EPOCHS` adds the historical epochs -- in dataprep 4 shared targets plus 28 per epoch (138 for one epoch, 278 for `all`, which is six epochs), in omniscape 10 per epoch (34, 84).
-`BC_CONN_LOST_AGE_BOUNDS` (issue #14) adds two lost-age variants per bounded epoch, each a full epoch chain, plus one comparison table: in dataprep 57 per bounded epoch (195 for 1995 alone), in omniscape 21 (55).
+Three environment variables move those counts on purpose: `BC_CONN_INTERPATCH_DISTANCES=1` adds the interpatch-distance chain, taking dataprep to 120; `BC_CONN_RESOLUTION_STUDY=1` adds Quesnel's 30 m series, which changes branch counts but not target counts; and `BC_CONN_EPOCHS` adds the historical epochs -- in dataprep 4 shared targets plus 31 per epoch (146 for one epoch, 301 for `all`, which is six epochs), in omniscape 10 per epoch (34, 84).
+`BC_CONN_LOST_AGE_BOUNDS` (issue #14) adds two lost-age variants per bounded epoch, each a full epoch chain, plus one comparison table: in dataprep 57 per bounded epoch (203 for 1995 alone), in omniscape 21 (55).
 
 The legacy `main` project is retired and deliberately absent from `_targets.yaml`, so it is not in the sweep. `_targets/` is kept as a frozen archive; see "The retired `main` project" below.
 
