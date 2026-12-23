@@ -70,7 +70,7 @@ test_that("a failed download leaves nothing for the next run to mistake for a co
 
 test_that("shared inputs are selected by name, not by position", {
   paths <- c(
-    "/somewhere/BC_CEF_Human_Disturbance_2023.zip",
+    "/somewhere/other-input.zip",
     "/elsewhere/landcover-2020-classification.tif"
   )
 

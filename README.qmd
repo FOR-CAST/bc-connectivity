@@ -208,9 +208,6 @@ All vector data layers were projected to a common CRS and clipped to a boundary 
 
 **Anthropogenic Disturbance Features:**
 
-<!-- TODO: Human Disturbance currently not used -->
-- BC Cumulative Effects Framework Human Disturbance (2023) [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/bc-cumulative-effects-framework-human-disturbance-current);
-
 - Cariboo Consolidated Roads [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/cariboo-consolidated-roads);
 
 - Forest Tenure Road Section Lines (award dates, for roads in the historical epochs) [&#x1F517;](https://catalogue.data.gov.bc.ca/dataset/forest-tenure-road-section-lines);

@@ -653,7 +653,7 @@ Land tallies by category, Channelized extent, and zonal rankings all survive the
 The membership of the narrow Intensified band does not, and a map read cell by cell in that category should not be treated as interchangeable between resolutions.
 
 **Three of the framework's categories are out of scope.**
-Separating low-flow land into Impeded, Limited and Permeable needs a human modification index, which this pipeline does not currently produce, though it could be derived from footprint data already in hand.
+Separating low-flow land into Impeded, Limited and Permeable needs a human modification index, which this pipeline does not produce: it does not use human footprint data.
 Those three categories are therefore not compared, and nothing here speaks to how pixel size would affect them.
 
 {{< pagebreak >}}

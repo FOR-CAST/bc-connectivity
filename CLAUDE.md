@@ -131,7 +131,7 @@ Rscript-4.5.3 scripts/validate-projects.R
 
 It runs in CI too, so a pull request gets the same check.
 
-`tar_manifest()` is the core of it: it builds the whole pipeline definition, so it catches what `tar_validate()` catches, and the target count is a useful regression signal in itself -- dataprep is 115 for every district and each omniscape project is 25.
+`tar_manifest()` is the core of it: it builds the whole pipeline definition, so it catches what `tar_validate()` catches, and the target count is a useful regression signal in itself -- dataprep is 113 for every district and each omniscape project is 25.
 
 The script adds the check `targets` does not do: that every symbol a command references actually **resolves** -- to a target in the same project, to something the project script binds, to something `tar_source()` defined, or to the search path.
 Nothing else catches a command naming a target that belongs to a *different* project.
@@ -139,8 +139,8 @@ Nothing else catches a command naming a target that belongs to a *different* pro
 It went unnoticed because the function returns early when no runs exist and R's lazy evaluation never forced the arguments, so the target reported as built without ever having read a layer.
 `connectivity_categories` failed the same way for the same reason.
 **A target that returns early on an empty input is not evidence that its arguments resolve.**
-Three environment variables move those counts on purpose: `BC_CONN_INTERPATCH_DISTANCES=1` adds the interpatch-distance chain, taking dataprep to 122; `BC_CONN_RESOLUTION_STUDY=1` adds Quesnel's 30 m series, which changes branch counts but not target counts; and `BC_CONN_EPOCHS` adds the historical epochs -- in dataprep 4 shared targets plus 31 per epoch (150 for one epoch, 305 for `all`, which is six epochs), in omniscape 9 per epoch (34, 79).
-`BC_CONN_LOST_AGE_BOUNDS` (issue #14) adds two lost-age variants per bounded epoch, each a full epoch chain, plus one comparison table: in dataprep 57 per bounded epoch (207 for 1995 alone), in omniscape 19 (53).
+Three environment variables move those counts on purpose: `BC_CONN_INTERPATCH_DISTANCES=1` adds the interpatch-distance chain, taking dataprep to 120; `BC_CONN_RESOLUTION_STUDY=1` adds Quesnel's 30 m series, which changes branch counts but not target counts; and `BC_CONN_EPOCHS` adds the historical epochs -- in dataprep 4 shared targets plus 31 per epoch (148 for one epoch, 303 for `all`, which is six epochs), in omniscape 9 per epoch (34, 79).
+`BC_CONN_LOST_AGE_BOUNDS` (issue #14) adds two lost-age variants per bounded epoch, each a full epoch chain, plus one comparison table: in dataprep 57 per bounded epoch (205 for 1995 alone), in omniscape 19 (53).
 
 The legacy `main` project is retired and deliberately absent from `_targets.yaml`, so it is not in the sweep. `_targets/` is kept as a frozen archive; see "The retired `main` project" below.
 

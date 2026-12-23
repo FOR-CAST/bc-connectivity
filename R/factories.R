@@ -128,36 +128,6 @@ get_landcover_raster_district <- function(studyArea, district, lcc_tif) {
   return(dst)
 }
 
-## As with the landcover raster: the geodatabase is province-wide, fetched and extracted once by
-## `prefetch_shared_inputs()`, and handed in. The original in `R/data_prep.R` downloads and
-## extracts inline, and is left untouched -- `targets` hashes function bodies, so editing it would
-## invalidate the legacy Quesnel store.
-get_human_disturbance_district <- function(studyArea, rasterToMatch, cef_zip) {
-  cef_gdb <- file.path(
-    dirname(cef_zip),
-    "BC_CEF_Human_Disturbance_2023",
-    "BC_CEF_Human_Disturbance_2023.gdb"
-  )
-
-  if (!file.exists(cef_gdb)) {
-    stop("CEF human disturbance geodatabase not found: ", cef_gdb, call. = FALSE)
-  }
-
-  studyArea_bbox <- create_bbox(studyArea)
-
-  sf::st_read(
-    dsn = cef_gdb,
-    layer = "BC_CEF_Human_Disturb_BTM_2023",
-    wkt_filter = sf::st_as_text(sf::st_as_sfc(studyArea_bbox))
-  ) |>
-    sf::st_cast("MULTIPOLYGON", warn = FALSE) |>
-    sf::st_make_valid() |>
-    sf::st_set_agr("constant") |>
-    sf::st_crop(studyArea) |>
-    dplyr::select(CEF_DISTURB_GROUP, CEF_DISTURB_SUB_GROUP, CEF_HUMAN_DISTURB_FLAG) |>
-    sf::st_transform(terra::crs(rasterToMatch))
-}
-
 save_patch_stats_district <- function(stats_df, district) {
   dst <- file.path(district_path("outputs", district), "seral_patch_stats.csv")
 
@@ -1044,19 +1014,6 @@ dataprep_targets <- function() {
       ),
       format = "file"
     ),
-    tar_target(
-      name = human_disturbance,
-      command = get_human_disturbance_district(
-        study_area_buffered,
-        LCC,
-        shared_input_path(shared_inputs, "cef_human_disturbance")
-      )
-    ),
-    tar_target(
-      name = human_disturbance_gpkg,
-      command = save_gpkg(human_disturbance, district_dst(district, "human_disturbance.gpkg")),
-      format = "file"
-    ),
 
     ## patch statistics / summaries
     ##
@@ -1317,6 +1274,9 @@ dataprep_targets <- function() {
 #'
 #' @returns list of targets
 historical_epoch_targets <- function(epochs, bounds = lost_age_bounds(epochs = epochs)) {
+  ## before the early return: `bounds` is a lazy default, and it is what rejects a
+  ## BC_CONN_LOST_AGE_BOUNDS naming an epoch BC_CONN_EPOCHS does not build
+  force(bounds)
   if (length(epochs) == 0L) {
     return(list())
   }
@@ -1705,6 +1665,9 @@ omniscape_run_targets <- function(epoch = FALSE, suffix = quote(epoch)) {
 #'
 #' @returns list of targets
 historical_omniscape_targets <- function(epochs, bounds = lost_age_bounds(epochs = epochs)) {
+  ## before the early return: `bounds` is a lazy default, and it is what rejects a
+  ## BC_CONN_LOST_AGE_BOUNDS naming an epoch BC_CONN_EPOCHS does not build
+  force(bounds)
   if (length(epochs) == 0L) {
     return(list())
   }

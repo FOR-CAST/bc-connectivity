@@ -244,11 +244,6 @@ Pebesma & Bivand 2023).
 
 **Anthropogenic Disturbance Features:**
 
-<!-- TODO: Human Disturbance currently not used -->
-
-- BC Cumulative Effects Framework Human Disturbance (2023)
-  [🔗](https://catalogue.data.gov.bc.ca/dataset/bc-cumulative-effects-framework-human-disturbance-current);
-
 - Cariboo Consolidated Roads
   [🔗](https://catalogue.data.gov.bc.ca/dataset/cariboo-consolidated-roads);
 
