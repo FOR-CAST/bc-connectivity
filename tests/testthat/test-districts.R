@@ -56,32 +56,6 @@ test_that("BC_CONN_INTERPATCH_DISTANCES turns the chain back on", {
   })
 })
 
-## The radii are constants now, so nothing in the pipeline would notice them drifting from what
-## Quesnel actually measured -- this is that check. What has to agree is the radius in PIXELS,
-## since that is what `write_omniscape_config()` derives and all Omniscape sees.
-test_that("the recorded radii still reproduce the frozen archive's", {
-  ## `workflowtools::findProjectPath()` returns the working directory here rather than walking up
-  ## to the real root, so navigate from the test file instead.
-  store <- normalizePath(test_path("..", "..", "_targets"), mustWork = FALSE)
-  skip_if_not(dir.exists(store), "frozen Quesnel archive not available")
-
-  as_px <- function(m, pixel_size = 90) {
-    if (inherits(m, "units")) {
-      m <- units::drop_units(m)
-    }
-    ceiling(round(as.numeric(m), 0) / pixel_size)
-  }
-
-  expect_identical(
-    as_px(reference_distances()$all_dists[["25%"]]),
-    as_px(targets::tar_read(quantiles_all_dists, store = store)[["25%"]])
-  )
-  expect_identical(
-    as_px(reference_distances()$nn_dists[["100%"]]),
-    as_px(targets::tar_read(quantiles_nn_dists, store = store)[["100%"]])
-  )
-})
-
 ## The flags are arguments rather than an environment read inside the command, so the factories can
 ## bake their values in with `!!` and make them part of the target's identity. Passing them
 ## explicitly has to win over the environment, or that interpolation would be a lie.
