@@ -1,6 +1,6 @@
 # Functional Ecological Networks for Landscape and Wildlife Objectives and Outcomes
 
-Last updated: 2026-12-03
+Last updated: 2026-12-23
 
 This repository contains code to produce a connectivity map for the
 intactness of old forests to inform biodiversity management for the
@@ -89,9 +89,9 @@ Environment variables control how much of the machine the run takes:
 | `BC_CONN_AGG_FACTORS` | *(per district)* | set the resolutions directly, e.g. `1` for 30 m alone or `1 3` for both. Overrides `BC_CONN_RESOLUTION_STUDY`. |
 | `BC_CONN_EPOCHS` | unset | historical epochs to build in the `dataprep` projects: `all` (1995 to 2020, every 5 years) or a list such as `1995,2005`. Each re-runs the patch chain from back-cast stand ages; 2025 is the current condition. Also writes `interval_disturbance.csv`, the disturbance between epochs by landscape unit and BEC zone. |
 | `BC_CONN_JULIA_THREADS` | *(per configuration)* | Julia threads per Omniscape run. Unset, each run is sized from its window: 8 threads for small windows (more threads make those *slower*), 16 for medium, 64 for large. Set it to force one value everywhere. |
-| `BC_CONN_JULIA_THREADS_MAX` | `64` | ceiling on that per-configuration choice, and so on memory, which is linear in threads: 2.32 GB/thread at the 90 m regional radius. Set it on a shared host instead of forcing `BC_CONN_JULIA_THREADS`, which would also slow the small-window runs. |
+| `BC_CONN_JULIA_THREADS_MAX` | `64` | ceiling on that per-configuration choice, and so on memory, which is linear in threads: 2.32 GB/thread at the old 90 m regional radius of 477 cells, and an estimated 2.8 GB/thread at the current 556. Set it on a shared host instead of forcing `BC_CONN_JULIA_THREADS`, which would also slow the small-window runs. |
 | `BC_CONN_LOST_AGE_BOUNDS` | unset | historical epochs to bound for the filled (imputed) pre-disturbance ages: `all` or a list such as `1995`, each also in `BC_CONN_EPOCHS`. Each bounded epoch is built twice more, with every filled stand at the 10th and then the 90th percentile of its donor ages, through the patch chain and, in the `omniscape` projects, Omniscape. Writes `lost_age_bounds_<epoch>_landscape.csv` and `lost_age_bounds_<epoch>_current.csv`, comparing them with the drawn epoch and the current condition. Set it the same way for both projects of a district. |
-| `BC_CONN_OMNISCAPE` | `none` | which Omniscape configurations to run: `none`, `nn`, `alldist`, or `all` |
+| `BC_CONN_OMNISCAPE` | `none` | which Omniscape configurations to run: `none`, `all`, or any of `local`, `middle` and `regional`, separated by commas |
 | `BC_CONN_OMNISCAPE_BENCH` | unset | e.g. `2x3` to also write tiled configurations for benchmarking |
 | `BC_CONN_OMNISCAPE_MEMMAX` | `50%` | memory cap for an Omniscape run, enforced with a systemd/cgroup scope; `none` disables it |
 | `BC_CONN_RESOLUTION_STUDY` | unset | `1` rebuilds the 30 m series alongside 90 m, for the resolution-equivalence comparison. Only Quesnel has one. |
@@ -275,9 +275,9 @@ beforehand – a bare `tar_make()` on each is enough.
 
 **Restricted layer.** The **BC Cumulative Effects Framework Forest
 Disturbance** layer (`BC_CEF_Forest_Disturbance_2025.gdb`, received
-2026-12-03) is a CEF Custom Product. It is not available through the `bcdata` package or
-the BC Data Catalogue, and it is not redistributed here. The workflow
-will stop with an error if it is missing.
+2026-12-03) is a CEF Custom Product. It is not available through the
+`bcdata` package or the BC Data Catalogue, and it is not redistributed
+here. The workflow will stop with an error if it is missing.
 
 To request access, contact the project data steward:
 
@@ -343,83 +343,39 @@ data products.
 
 ## Moving window size
 
-An interpatch assessment for the study area was conducted in `R` to
-inform the buffer size of data and the moving window radii required for
-Omniscape.
+Omniscape is run at three moving-window radii, evenly spaced on a log
+scale, in every district and epoch (decided 2026-12-04; issue \#29):
 
-Simple Inferred Forest Age (SIFA) from the Forest Disturbance layer was
-joined with VRI (dominant species) and Natural Disturbance Type and BEC
-Zone (NDT-BEC) layers to identify landscape patches following the Forest
-Biodiversity Cumulative Effects Framework (§3.2.2, Provincial Forest
-Biodiversity Technical Working Group 2020).
+| Window   | Radius  | Pixels at 90 m |
+|----------|---------|----------------|
+| Regional | 50 km   | 556            |
+| Middle   | 10.3 km | 115            |
+| Local    | 2.1 km  | 24             |
 
-We calculate patch area and other statistics for all seral stages by
-NDT-BEC.
+The regional radius matches previously published studies. The local
+radius is set by the size of the disturbances that fragment old forest,
+rather than by patch spacing: fragmentation is the inverse of dispersal,
+and disturbance size can be measured directly where a dispersal distance
+would be an arbitrary cut-off. Each stand-replacing event of harvest,
+moderate or high-severity fire, or very severe beetle attack in the CEF
+layer, and each fire or insect event in the Landsat record, is measured
+by its maximum length, the longest straight line across it. Polygons of
+one agent in one year that touch, even at a corner, count as one event.
+The local radius is the largest 95th percentile of event length among
+the agents, over the three districts’ events of 1 ha or more; that is
+harvest’s, at 2.1 km. Single fires reach more than 60 km, so the largest
+event cannot set a local window. The middle radius is the geometric mean
+of the other two.
 
-We calculate edge-to-edge distances for all and nearest-neighbour old
-seral stage patches, to inform the selection of moving window size for
-subsequent connectivity analyses.
+Each district’s event lengths are written to `disturbance_lengths.csv`
+and shown, one panel each for insects, fire and harvest, in
+`disturbance_lengths.png`.
 
-**All interpatch distances (quantiles)**
-
-    # A tibble: 1 × 5
-       `0%`  `25%`  `50%`   `75%`  `100%`
-      <dbl>  <dbl>  <dbl>   <dbl>   <dbl>
-    1     0 42857. 74574. 117060. 364519.
-
-We selected the 25th percentile value of all interpatch distances as the
-maximum search radius (42.9 km).
-
-**Nearest neighbour interpatch distances (quantiles)**
-
-              0%           1%           2%           3%           4%           5% 
-    0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 
-              6%           7%           8%           9%          10%          11% 
-    0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 
-             12%          13%          14%          15%          16%          17% 
-    0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 
-             18%          19%          20%          21%          22%          23% 
-    0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 0.000000e+00 
-             24%          25%          26%          27%          28%          29% 
-    8.026429e-02 4.639222e-01 8.995795e-01 1.341497e+00 1.794448e+00 2.274208e+00 
-             30%          31%          32%          33%          34%          35% 
-    2.748989e+00 3.246071e+00 3.695769e+00 3.938109e+00 4.330994e+00 4.782435e+00 
-             36%          37%          38%          39%          40%          41% 
-    5.205661e+00 5.676341e+00 6.188823e+00 6.655115e+00 7.163916e+00 7.674608e+00 
-             42%          43%          44%          45%          46%          47% 
-    8.126851e+00 8.652743e+00 9.190081e+00 9.719332e+00 1.004782e+01 1.064354e+01 
-             48%          49%          50%          51%          52%          53% 
-    1.128213e+01 1.190149e+01 1.260344e+01 1.341930e+01 1.419885e+01 1.503706e+01 
-             54%          55%          56%          57%          58%          59% 
-    1.585860e+01 1.676363e+01 1.771142e+01 1.865736e+01 1.959911e+01 1.999900e+01 
-             60%          61%          62%          63%          64%          65% 
-    2.100415e+01 2.203817e+01 2.304932e+01 2.417973e+01 2.543540e+01 2.668534e+01 
-             66%          67%          68%          69%          70%          71% 
-    2.789201e+01 2.908139e+01 2.955812e+01 3.017336e+01 3.157506e+01 3.308296e+01 
-             72%          73%          74%          75%          76%          77% 
-    3.472724e+01 3.643012e+01 3.841753e+01 3.989918e+01 4.183904e+01 4.394264e+01 
-             78%          79%          80%          81%          82%          83% 
-    4.604083e+01 4.865292e+01 5.073663e+01 5.360739e+01 5.682364e+01 5.940401e+01 
-             84%          85%          86%          87%          88%          89% 
-    6.269522e+01 6.648403e+01 7.061358e+01 7.530228e+01 8.014714e+01 8.587139e+01 
-             90%          91%          92%          93%          94%          95% 
-    9.213052e+01 9.994196e+01 1.086448e+02 1.191588e+02 1.324290e+02 1.483218e+02 
-             96%          97%          98%          99%         100% 
-    1.690630e+02 2.009080e+02 2.423389e+02 3.306847e+02 2.566803e+03 
-    attr(,"units")
-    $numerator
-    [1] "m"
-
-    $denominator
-    character(0)
-
-    attr(,"class")
-    [1] "symbolic_units"
-    attr(,"class")
-    [1] "units"
-
-We selected the 100th percentile value of the nearest neighbour
-interpatch distances as the minimum search radius (2.6 km).
+Until issue \#29 the radii came from distances between old-forest
+patches measured on Quesnel: the 25th percentile of all interpatch
+distances (42.9 km) and the largest nearest-neighbour distance (2.6 km).
+That analysis still runs on request (`BC_CONN_INTERPATCH_DISTANCES`),
+but no longer sets anything.
 
 ## Connectivity modelling
 
@@ -704,9 +660,9 @@ libraries such as `libcurl` against R’s copies and segfaulted on
 see `julia_env()` in `R/run_omniscape.R` – is all that was needed.)
 
 Because a single run takes hours to days and can need hundreds of GB of
-RAM, they are opt-in: set `BC_CONN_OMNISCAPE` to `nn`, `alldist`, or
-`all` before running the pipeline. Runs execute sequentially, since each
-one already saturates the machine.
+RAM, they are opt-in: set `BC_CONN_OMNISCAPE` to `local`, `middle`,
+`regional`, or `all` before running the pipeline. Runs execute
+sequentially, since each one already saturates the machine.
 
 The data preparation workflow generates several Omniscape configurations
 by adjusting the following:
@@ -714,11 +670,8 @@ by adjusting the following:
 - *pixel size* (`p`): either 30m or 90m (smaller pixel sizes increase
   computation time but may not produced qualitatively different results
   than larger pixel sizes);
-- *radius* (`r`): the moving window size (in pixels), based on the
-  results of the nearest neighbour / all nseighbour analyses (the
-  smaller `r` value for a given pixel size corresponds to the nearest
-  neighbour patch distances, whereas the larger `r` value for a given
-  pixel size corresponds to the result of all patch distances);
+- *radius* (`r`): the moving window size (in pixels), one of the three
+  radii above;
 - *block size* (`bs`): used to speed up computations, set to
   approximately 10% of `r` (in pixels), per (Phillips *et al.* 2021)).
 

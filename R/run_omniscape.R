@@ -147,8 +147,11 @@ systemd_scope <- function() {
 #' Write Omniscape configuration file
 #'
 #' @param res,srcwt character specific the file path to the resistance and source weight rasters
-#' @param patch_distances numeric (units) vector of interpatch distances
+#' @param patch_distances numeric (units) vector of interpatch distances. Ignored when `radius_m`
+#'   is given; kept for the retired `main` project, which still passes it.
 #' @param q percentile value from `patch_distances` to use as the Omniscape run `radius` (e.g., 90 means '90%')
+#' @param radius_m moving-window radius in metres, from [omniscape_radii()]. Takes precedence over
+#'   `patch_distances` and `q`.
 #' @param run_name character specifying the base run name, to which the pixel size, radius, and block size will be appended
 #' @param ntiles integer [2] specifying the number of tile rows and columns to split the rasters by
 #' @param outputs_dir directory the run's output directory is created in. Defaults to the
@@ -167,8 +170,9 @@ systemd_scope <- function() {
 write_omniscape_config <- function(
   res,
   srcwt,
-  patch_distances,
+  patch_distances = NULL,
   q = 100L,
+  radius_m = NULL,
   run_name = Sys.Date(),
   ntiles = c(2, 3),
   outputs_dir = get_path("outputs"),
@@ -206,6 +210,10 @@ write_omniscape_config <- function(
     }
 
     return(rad_px)
+  }
+  if (!is.null(radius_m)) {
+    patch_distances <- c("100%" = unname(radius_m))
+    q <- 100L
   }
   radius <- use_radius(patch_distances, pixel_size, q) ## (in pixels)
 
@@ -920,8 +928,10 @@ omniscape_thread_setting <- function(spec = Sys.getenv("BC_CONN_JULIA_THREADS", 
 #'
 #' It is also the memory control, because memory is linear in threads with a near-zero intercept
 #' and the per-thread constant is set by window size: 2.32 GB/thread at radius 477 and
-#' 9.57 GB/thread at radius 1429, both measured on this study area. So a cap of 16 holds the 90 m
-#' regional run to ~37 GB, and 48 holds it to ~108 GB. [omniscape_memory_max()] is the backstop
+#' 9.57 GB/thread at radius 1429, both measured on this study area. So a cap of 16 held the old
+#' 90 m regional run (radius 477) to ~37 GB, and 48 held it to ~108 GB. The current regional radius,
+#' 556, is not measured; interpolating the two on a log-log scale (memory goes as window area to
+#' the power 0.65) gives ~2.8 GB/thread, so ~45 GB at 16 and ~135 GB at 48. [omniscape_memory_max()] is the backstop
 #' that makes the kernel enforce it; this is the setting that makes it unnecessary.
 #'
 #' @param spec character; a positive integer, or `""` for the default of 64 -- the top of the
@@ -948,6 +958,46 @@ omniscape_thread_cap <- function(spec = Sys.getenv("BC_CONN_JULIA_THREADS_MAX", 
   n
 }
 
+#' Which Omniscape radii `BC_CONN_OMNISCAPE` selects
+#'
+#' `"none"` (the default), `"all"`, or one or more of `"local"`, `"middle"` and `"regional"`,
+#' separated by commas or spaces. The values `"nn"` and `"alldist"` named the nearest-neighbour and
+#' all-pairs radii these replaced (issue #29) and are refused rather than guessed at.
+#'
+#' @param which character, as `BC_CONN_OMNISCAPE`.
+#'
+#' @returns character vector of radius names, possibly empty
+#'
+#' @export
+omniscape_selected_radii <- function(which = Sys.getenv("BC_CONN_OMNISCAPE", "none")) {
+  radii <- names(omniscape_radii())
+  w <- unique(strsplit(tolower(trimws(which)), "[ ,]+")[[1]])
+  w <- w[nzchar(w)]
+
+  if (any(w %in% c("nn", "alldist"))) {
+    stop(
+      "BC_CONN_OMNISCAPE: 'nn' and 'alldist' were retired with the patch-distance radii; ",
+      "use 'local', 'middle', 'regional' or 'all'",
+      call. = FALSE
+    )
+  }
+  bad <- setdiff(w, c("none", "all", radii))
+  if (length(bad)) {
+    stop(
+      "BC_CONN_OMNISCAPE: unknown value(s) ",
+      paste0("'", bad, "'", collapse = ", "),
+      "; use 'none', 'all', or any of ",
+      paste0("'", radii, "'", collapse = ", "),
+      call. = FALSE
+    )
+  }
+
+  if ("all" %in% w) {
+    return(radii)
+  }
+  radii[radii %in% w]
+}
+
 #' Is any Omniscape run selected?
 #'
 #' `targets` cannot branch over an empty vector -- `tar_make()` fails with "cannot branch over
@@ -955,15 +1005,13 @@ omniscape_thread_cap <- function(spec = Sys.getenv("BC_CONN_JULIA_THREADS_MAX", 
 #' `_targets.R` has to decide at pipeline-definition time whether `omniscape_run` is a branched
 #' target at all.
 #'
-#' @param which as for [select_omniscape_runs()]
+#' @param which as for [omniscape_selected_radii()]
 #'
 #' @returns `TRUE` if any Omniscape configuration is selected
 #'
 #' @export
 omniscape_any_selected <- function(which = Sys.getenv("BC_CONN_OMNISCAPE", "none")) {
-  choice <- match.arg(tolower(which), c("none", "nn", "alldist", "all"))
-
-  !identical(choice, "none")
+  length(omniscape_selected_radii(which)) > 0L
 }
 
 #' Choose which Omniscape configurations to run
@@ -971,24 +1019,17 @@ omniscape_any_selected <- function(which = Sys.getenv("BC_CONN_OMNISCAPE", "none
 #' A full `tar_make()` should be able to prepare every input without also committing the machine to
 #' a multi-day Omniscape run, so which runs execute is opt-in.
 #'
-#' @param nn_files,alldist_files the file vectors returned by [write_omniscape_config()]
-#' @param which one of `"none"` (default), `"nn"`, `"alldist"`, or `"all"`
+#' @param local_files,middle_files,regional_files the file vectors returned by
+#'   [write_omniscape_config()] for each radius
+#' @param which as for [omniscape_selected_radii()]
 #'
 #' @returns character vector of launch scripts to run (possibly empty)
 #'
 #' @export
-select_omniscape_runs <- function(nn_files, alldist_files, which = "none") {
-  which <- match.arg(tolower(which), c("none", "nn", "alldist", "all"))
+select_omniscape_runs <- function(local_files, middle_files, regional_files, which = "none") {
+  files <- list(local = local_files, middle = middle_files, regional = regional_files)
 
-  files <- switch(
-    which,
-    none = character(0),
-    nn = unlist(nn_files),
-    alldist = unlist(alldist_files),
-    all = c(unlist(nn_files), unlist(alldist_files))
-  )
-
-  omniscape_scripts(files, tiled = FALSE)
+  omniscape_scripts(unlist(files[omniscape_selected_radii(which)]), tiled = FALSE)
 }
 
 #' Run several Omniscape configurations, one after another
@@ -1005,7 +1046,8 @@ select_omniscape_runs <- function(nn_files, alldist_files, which = "none") {
 run_omniscape_all <- function(julia_scripts, julia_threads = NULL, ...) {
   if (length(julia_scripts) == 0L) {
     message(
-      "No Omniscape runs selected. Set BC_CONN_OMNISCAPE to 'nn', 'alldist', or 'all' to run them."
+      "No Omniscape runs selected. ",
+      "Set BC_CONN_OMNISCAPE to 'local', 'middle', 'regional', or 'all'."
     )
     return(character(0))
   }

@@ -11,7 +11,7 @@
 #
 # Environment variables (see README):
 #   BC_CONN_WORKERS          crew workers                     (default: min(cores - 2, 64))
-#   BC_CONN_OMNISCAPE        none | nn | alldist | all        (default: none)
+#   BC_CONN_OMNISCAPE        none | all | local,middle,regional (default: none)
 #   BC_CONN_OMNISCAPE_BENCH  e.g. "2x3" to also write tiled benchmarking configs
 #   BC_CONN_JULIA_THREADS    Julia threads per Omniscape run  (default: 64)
 

@@ -77,8 +77,7 @@ district_dst <- function(district, dst, type = c("inputs", "rasters")) {
 ##
 ## The prep project writes every one of these with `save_gpkg()` (the `*_gpkg` targets), so the
 ## omniscape project imports the published file rather than recomputing the layer or keeping a
-## second copy of it. That is the same seam `resistance_composite` and `quantiles_*` already cross,
-## and `district_dst()` names the same file on the writing side.
+## second copy of it. That is the same seam `resistance_composite` already crosses, and `district_dst()` names the same file on the writing side.
 ##
 ## Errors when the file is absent instead of handing `targets` a path that does not exist: a
 ## `format = "file"` target on a missing path fails with a message that names neither the district
@@ -813,6 +812,27 @@ dataprep_targets <- function() {
       ),
       format = "file"
     ),
+    ## Lengths of the stand-replacing disturbance events, the evidence for the Omniscape radii
+    ## (issue #29, `omniscape_radii()`). Each event is counted in the district holding a point
+    ## inside it, so pooling the districts' CSVs counts it once (events longer than the 15 km
+    ## buffer excepted; see `disturbance_lengths()`).
+    tar_target(
+      name = disturbance_lengths_csv,
+      command = save_disturbance_lengths(
+        disturbance_lengths(forest_disturbance_gpkg, landsat_resets_gpkg, study_area),
+        file.path(district_path("outputs", district), "disturbance_lengths.csv")
+      ),
+      format = "file"
+    ),
+    tar_target(
+      name = disturbance_lengths_png,
+      command = plot_disturbance_lengths(
+        utils::read.csv(disturbance_lengths_csv),
+        file.path(district_path("figures", district), "disturbance_lengths.png"),
+        label = district$label
+      ),
+      format = "file"
+    ),
     ## Seral stage assignment is an overlay, and overlays are embarrassingly parallel over space:
     ## tile the study area and let the crew workers do it. Each branch reads only the features
     ## overlapping its tile straight from the GeoPackages, so no worker ever holds the 4 M-polygon
@@ -998,14 +1018,12 @@ dataprep_targets <- function() {
 
     ## Interpatch distances ------------------------------------------------------------------------
     ##
-    ## No district measures these by default. Everything downstream reads two numbers out of them
-    ## -- the 25% all-pairs quantile and the 100% nearest-neighbour one -- and those are pinned
-    ## across districts (see `reference_distances()`), so the whole chain is replaced by the
-    ## constants it would have produced.
+    ## No district measures these by default, and nothing downstream reads them: they set the
+    ## Omniscape radii until issue #29, which ties the radii to disturbance sizes instead (see
+    ## `omniscape_radii()`). Kept behind `BC_CONN_INTERPATCH_DISTANCES` for patch-spacing figures.
     ##
-    ## This is the expensive half of the pipeline: 97.8 h over 2.33 billion pairs on Quesnel, and
-    ## pair count grows with the square of patch count. The seam is unchanged either way -- the two
-    ## CSVs are written the same, so the Omniscape project cannot tell the difference.
+    ## This is the expensive half of the pipeline when it runs: 97.8 h over 2.33 billion pairs on
+    ## Quesnel, and pair count grows with the square of patch count.
     if (district_interpatch_distances(spec)) {
       list(
         ## interpatch assesments ------------------------------------------------------------------------
@@ -1070,10 +1088,7 @@ dataprep_targets <- function() {
         )
       )
     } else {
-      list(
-        tar_target(name = quantiles_nn_dists, command = reference_distances()$nn_dists),
-        tar_target(name = quantiles_all_dists, command = reference_distances()$all_dists)
-      )
+      list()
     },
 
     ## create resistance and sourcewt rasters
@@ -1195,27 +1210,6 @@ dataprep_targets <- function() {
       format = "file",
       pattern = map(LCC_agg),
       iteration = "list"
-    ),
-
-    ## Seam to the omniscape project ------------------------------------------------------------
-    ##
-    ## Written as files so the omniscape project gets hash-based invalidation on them, rather than
-    ## reading across stores. The resistance/source-weight rasters are already `format = "file"`.
-    tar_target(
-      name = quantiles_nn_dists_csv,
-      command = save_csv(
-        quantiles_nn_dists,
-        file.path(district_path("inputs", district), "quantiles_nn_dists.csv")
-      ),
-      format = "file"
-    ),
-    tar_target(
-      name = quantiles_all_dists_csv,
-      command = save_csv(
-        quantiles_all_dists,
-        file.path(district_path("inputs", district), "quantiles_all_dists.csv")
-      ),
-      format = "file"
     )
   )
 }
@@ -1432,47 +1426,53 @@ omniscape_run_targets <- function(epoch = FALSE, suffix = quote(epoch)) {
     ## Runs are now launched from R (see `run_omniscape()` / `julia_env()`), so the whole analysis is
     ## one `tar_make()`. They are still expensive -- hours to days each -- so which configurations
     ## actually run is controlled by `omniscape_runs` below rather than by launching everything.
+    ## One configuration per moving-window radius (`omniscape_radii()`, issue #29), the same in
+    ## every district and epoch.
+    ##
+    ## The run name is district-qualified because it is what separates one district's
+    ## configuration from another's: the config directory under `Omniscape/` is named from it and is
+    ## not district-aware, and with the radii pinned across districts every district would otherwise
+    ## produce the identical name and silently overwrite the previous district's config. Run output
+    ## goes under the district's own `Outputs/<key>/`, beside its category rasters and figures.
+    ## Untiled by default; `BC_CONN_OMNISCAPE_BENCH="2x3"` also writes tiled variants for
+    ## benchmarking (see `write_omniscape_config()` on why tile overlap limits their usefulness).
     tar_target(
-      name = omniscape_config_alldist,
+      name = omniscape_config_local,
       command = write_omniscape_config(
         res = resistance_composite,
         srcwt = sourcewt_composite,
-        patch_distances = quantiles_all_dists,
-        q = 25, ## ~45 km
-        ## District-qualified, because the run name is what separates one district's *configuration*
-        ## from another's: the config directory under `Omniscape/` is named from it and is not
-        ## district-aware. The radii are pinned across districts (see `reference_distances()`), so
-        ## without this every district produces the IDENTICAL run name -- `2026-08-26_p90_r477_bs49`
-        ## -- and silently overwrites the previous district's config.
+        radius_m = omniscape_radii()[["local"]],
         run_name = .(run_name),
-        ## Run output goes under the district's own `Outputs/<key>/`, beside its category rasters
-        ## and figures, rather than into the repository-level `Outputs/` the function defaults to.
         outputs_dir = district_path("outputs", district),
         config_dir = district_path("omniscape", district),
-        ## untiled by default; `BC_CONN_OMNISCAPE_BENCH="2x3"` also writes tiled variants for
-        ## benchmarking. See write_omniscape_config() on why tile overlap limits their usefulness.
         ntiles = omniscape_tiles()
       ),
       format = "file",
       pattern = map(resistance_composite, sourcewt_composite),
       iteration = "list"
     ),
-
     tar_target(
-      name = omniscape_config_nndist,
+      name = omniscape_config_middle,
       command = write_omniscape_config(
         res = resistance_composite,
         srcwt = sourcewt_composite,
-        patch_distances = quantiles_nn_dists,
-        q = 100, ## could reasonably use e.g., 90, 95, 99, 100
-        ## District-qualified, because the run name is what separates one district's *configuration*
-        ## from another's: the config directory under `Omniscape/` is named from it and is not
-        ## district-aware. The radii are pinned across districts (see `reference_distances()`), so
-        ## without this every district produces the IDENTICAL run name -- `2026-08-26_p90_r477_bs49`
-        ## -- and silently overwrites the previous district's config.
+        radius_m = omniscape_radii()[["middle"]],
         run_name = .(run_name),
-        ## Run output goes under the district's own `Outputs/<key>/`, beside its category rasters
-        ## and figures, rather than into the repository-level `Outputs/` the function defaults to.
+        outputs_dir = district_path("outputs", district),
+        config_dir = district_path("omniscape", district),
+        ntiles = omniscape_tiles()
+      ),
+      format = "file",
+      pattern = map(resistance_composite, sourcewt_composite),
+      iteration = "list"
+    ),
+    tar_target(
+      name = omniscape_config_regional,
+      command = write_omniscape_config(
+        res = resistance_composite,
+        srcwt = sourcewt_composite,
+        radius_m = omniscape_radii()[["regional"]],
+        run_name = .(run_name),
         outputs_dir = district_path("outputs", district),
         config_dir = district_path("omniscape", district),
         ntiles = omniscape_tiles()
@@ -1485,13 +1485,14 @@ omniscape_run_targets <- function(epoch = FALSE, suffix = quote(epoch)) {
     ## Which launch scripts to actually run, and with how many Julia threads.
     ##
     ## `BC_CONN_OMNISCAPE` selects the configurations: "none" (default -- write configs only),
-    ## "nn", "alldist", or "all". Leaving it unset means a full `tar_make()` prepares every input and
-    ## stops short of committing the machine to a multi-day Omniscape run.
+    ## "all", or any of "local", "middle" and "regional". Leaving it unset means a full `tar_make()`
+    ## prepares every input and stops short of committing the machine to a multi-day Omniscape run.
     tar_target(
       name = omniscape_scripts_to_run,
       command = select_omniscape_runs(
-        omniscape_config_nndist,
-        omniscape_config_alldist,
+        omniscape_config_local,
+        omniscape_config_middle,
+        omniscape_config_regional,
         which = Sys.getenv("BC_CONN_OMNISCAPE", "none")
       ),
       deployment = "main",
@@ -1697,18 +1698,6 @@ omniscape_targets <- function() {
 
     ## Historical epochs (plan §D): off unless `BC_CONN_EPOCHS` asks for them
     historical_omniscape_targets(historical_epochs()),
-    tar_target(
-      name = quantiles_nn_dists,
-      command = read_csv_file(
-        file.path(district_path("inputs", district), "quantiles_nn_dists.csv")
-      )
-    ),
-    tar_target(
-      name = quantiles_all_dists,
-      command = read_csv_file(
-        file.path(district_path("inputs", district), "quantiles_all_dists.csv")
-      )
-    ),
 
     ## Measured resource use for every run made.
     ##
@@ -1747,7 +1736,7 @@ omniscape_targets <- function() {
     ),
 
     ## Layers for the zonal summaries, imported from the prep project BY PATH -- the same seam as
-    ## `resistance_composite` and `quantiles_*` above. Dataprep already publishes every one of these
+    ## `resistance_composite` above. Dataprep already publishes every one of these
     ## with `save_gpkg()`, so nothing is recomputed here and no second copy is kept; these targets
     ## name the published files and track their contents.
     ##
@@ -1820,29 +1809,4 @@ omniscape_targets <- function() {
     )
     ## TODO: add julia and omniscape info?
   )
-}
-
-## Small IO helpers for the prep -> omniscape seam. Kept here rather than in `R/data_prep.R` so
-## that adding them cannot alter any hash the stored Quesnel pipeline depends on.
-
-#' @export
-save_csv <- function(x, dst) {
-  ## Write the NAMES as a column. `write.csv(row.names = FALSE)` discards them, and the names are
-  ## the payload here: `write_omniscape_config()` selects its radius with
-  ## `patch_distances[[paste0(q, "%")]]`, so a nameless vector makes the radius unreachable.
-  utils::write.csv(
-    data.frame(quantile = names(x), value = as.numeric(x)),
-    dst,
-    row.names = FALSE
-  )
-
-  dst
-}
-
-#' @export
-read_csv_file <- function(path) {
-  ## `check.names = FALSE` keeps "25%" and "100%" intact; make.names() would mangle them to "X25."
-  df <- utils::read.csv(path, check.names = FALSE)
-
-  stats::setNames(df$value, df$quantile)
 }

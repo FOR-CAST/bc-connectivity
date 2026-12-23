@@ -60,14 +60,15 @@ lock <- jsonlite::read_json(file.path(.root, "renv.lock"))
 pkg_version <- function(p) lock$Packages[[p]]$Version
 num <- function(x, d = 0) formatC(x, format = "f", digits = d, big.mark = ",")
 
-radii <- reference_distances()
+radii <- omniscape_radii()
 radius_px <- function(m, pixel = 90) ceiling(round(m) / pixel)
 block_px <- function(r) {
   x <- round(r * 0.1)
   if (x %% 2 == 0) x + 1 else x
 }
-r_reg <- radius_px(radii$all_dists[["25%"]])
-r_loc <- radius_px(radii$nn_dists[["100%"]])
+r_reg <- radius_px(radii[["regional"]])
+r_mid <- radius_px(radii[["middle"]])
+r_loc <- radius_px(radii[["local"]])
 epochs <- historical_epochs("all")
 
 ## Landsat resets (@sec-landsat): settings read from the pipeline's own defaults
@@ -100,7 +101,7 @@ Forest stands are classified into seral stages from the province's Cumulative Ef
 That record has no fire severity before 2015 inside any of the three districts and an incomplete record of insect mortality, so stand-replacing fire and insect mortality it does not hold are added from two national Landsat products, CanLaBS and CanLaD.
 Old and mature patches, with their interior forest, are built following the CEF forest biodiversity protocol.
 Each location is then given a resistance to movement and a source strength, and Omniscape, a circuit-theory model, estimates how much movement each location carries within a moving window.
-Two window sizes are used, a regional one of about 43 km and a local one of about 2.6 km, both fixed from Quesnel's patch spacing and held constant everywhere.
+Three window sizes are used, evenly spaced on a log scale: a regional one of 50 km, a local one of about 2 km set by the size of harvest, fire and insect disturbances, and one of about 10 km between them, all held constant everywhere.
 Results are sorted into the four connectivity categories of @Cameron:2022 and summarised by landscape unit, biogeoclimatic zone and designated area.
 
 The historical series rebuilds the landscape at five-year steps from 1995 to 2020, with the present (2025) as the sixth state.
@@ -118,7 +119,8 @@ The study area is the three natural resource districts of the Cariboo Natural Re
 Each district is analysed on its own, within a buffer around its boundary that gives the moving window room to work; all reported areas, categories and summaries are clipped back to the unbuffered district.
 
 Quesnel is the reference landscape.
-It was analysed first, and the two quantities that must be the same everywhere for results to be comparable -- the window radii and the pixel size -- were fixed on it (@sec-radii, @sec-resolution).
+It was analysed first, and the pixel size, which must be the same everywhere for results to be comparable, was fixed on it (@sec-resolution).
+The window radii, which must also be the same everywhere, come from all three districts (@sec-radii).
 
 The current condition is produced for all three districts.
 The historical series covers Cariboo-Chilcotin and 100 Mile House.
@@ -403,19 +405,53 @@ The ratio of the two, *normalised current*, is what the categories in @sec-outpu
 ## Window radii {#sec-radii}
 
 The window radius sets the distance over which connectivity is assessed.
-Two radii are used, both from the spacing of old-forest patches in Quesnel:
+Three radii are used, evenly spaced on a log scale:
 
-- **Regional**, `r num(radii$all_dists[["25%"]] / 1000, 1)` km: the 25th percentile of edge-to-edge distances between all pairs of patches.
-  It spans the distances over which most patch-to-patch movement in the district would have to occur.
-- **Local**, `r num(radii$nn_dists[["100%"]] / 1000, 2)` km: the largest distance from any patch to its nearest neighbour.
-  It is the shortest window within which every patch can reach another.
+- **Regional**, `r num(radii[["regional"]] / 1000, 0)` km, matching previously published studies.
+  <!-- TODO: cite the published studies that use a 50 km window (to confirm with Travis). -->
+- **Local**, `r num(radii[["local"]] / 1000, 1)` km, set by the size of the disturbances that fragment old forest.
+- **Middle**, `r num(radii[["middle"]] / 1000, 1)` km, the geometric mean of the other two.
+
+The local window is tied to disturbance rather than to the spacing of old-forest patches.
+Fragmentation is the inverse of dispersal, and the size of the events that fragment forest can be measured directly, where a dispersal distance taken from patch spacing depends on which quantile is chosen.
+Each stand-replacing event is measured by its maximum length, the longest straight line across it: harvest, moderate and high-severity fire and very severe beetle attack from the CEF record, and fire and insect mortality from the Landsat record (@sec-landsat).
+Polygons of one agent in one year that touch, even at a single corner, count as one event, as Landsat clumps of 8-connected pixels do, and an event is counted in the district holding a point inside it, so that none is counted twice.
+Each district's layers reach 15 km past its boundary, so an event longer than that can be cut short at the buffer's edge; that affects only the longest fires and insect outbreaks, not the 95th percentiles.
+The local radius is the largest 95th percentile of event length among the agents, over events of 1 ha or more in the three districts; it is harvest's.
+It is not the largest event: single fires reach more than 60 km, longer than the regional window (@fig-disturbance-lengths).
+
+```{r}
+#| label: fig-disturbance-lengths
+#| fig-cap: "Maximum length of stand-replacing disturbance events of 1 ha or more in the three districts, by agent and source. Dashed lines mark the three window radii."
+#| echo: false
+len_files <- vapply(
+  c("quesnel", "chilcotin", "hundred_mile"),
+  function(k) file.path(district_path("outputs", district_spec(k)), "disturbance_lengths.csv"),
+  character(1)
+)
+len_files <- len_files[file.exists(len_files)]
+if (length(len_files)) {
+  png <- plot_disturbance_lengths(
+    do.call(rbind, lapply(len_files, utils::read.csv)),
+    file.path(tempdir(), "disturbance_lengths.png")
+  )
+  knitr::include_graphics(png)
+} else {
+  ## keep a figure here so the cross-reference resolves before the dataprep projects have run
+  ggplot2::ggplot() +
+    ggplot2::annotate("text", x = 0, y = 0, label = "Disturbance lengths not built yet") +
+    ggplot2::theme_void()
+}
+```
 
 The radii are held fixed, in metres, for every district and every date.
-A radius re-derived for each district would describe each district's own patch spacing, but it would also make every comparison between districts, or between dates, a comparison of two different models.
-Fixing it on one reference landscape keeps the question constant, so that a difference in the maps is a difference in the landscape.
+A radius re-derived for each district would describe each district's own disturbances, but it would also make every comparison between districts, or between dates, a comparison of two different models.
+Fixing it keeps the question constant, so that a difference in the maps is a difference in the landscape.
+The three districts agree on harvest, which sets the radius: its 95th percentile is between 2.0 and 2.2 km in each.
+Fire and beetle attack vary more between districts, by up to 0.4 km.
 
 Omniscape solves blocks of cells together rather than every cell individually, which makes large windows tractable.
-The block width is set to 10% of the radius, as recommended for a good balance of accuracy and run time [@Phillips:2021]: `r block_px(r_reg)` cells for the regional window (`r r_reg` cells radius) and `r block_px(r_loc)` cells for the local one (`r r_loc` cells), at 90 m.
+The block width is set to 10% of the radius, as recommended for a good balance of accuracy and run time [@Phillips:2021]: `r block_px(r_reg)` cells for the regional window (`r r_reg` cells radius), `r block_px(r_mid)` for the middle one (`r r_mid` cells) and `r block_px(r_loc)` for the local one (`r r_loc` cells), at 90 m.
 Omniscape's artefact correction for block solving is on.
 
 ## Pixel size {#sec-resolution}
@@ -425,6 +461,7 @@ Quesnel was run at both 30 m and 90 m, and the comparison (documented separately
 The exception is the narrow Intensified band, whose extent is reproduced but whose individual locations are not; conclusions resting on Intensified land at specific places should be treated as provisional.
 At 90 m a district's runs take hours instead of the week or more a 30 m regional run needs.
 Connectivity surfaces of this kind are largely robust to grid resolution [@Dertien:2023], which the Quesnel comparison bears out.
+That comparison was made at the earlier window radii, 42.9 km and 2.6 km, and has not been repeated at the current three.
 
 # Outputs {#sec-outputs}
 
@@ -526,6 +563,7 @@ To bound the effect of the fill, 100 Mile House at 1995 -- the date with the mos
 The fill matters: old forest ranges from 20% less to 42% more than the drawn version, and between 8% and 27% of cells change connectivity category.
 The drawn version sits nearer the low bound.
 Later dates have less filled area (@tbl-lost), so their range should be narrower; they have not been rebuilt.
+The connectivity rows were run at the earlier window radii, 42.9 km and 2.6 km, before the radii were set from disturbance sizes (@sec-radii).
 
 ```{r}
 #| label: tbl-bound
@@ -596,7 +634,7 @@ Road change is absent (above).
 One departure from the original assessment needs a decision (@sec-resistance): keeping roads of unknown type rather than excluding them.
 
 **Transfer between districts.**
-The radii, pixel size and category cut-offs are established on Quesnel and applied unchanged to the other districts.
+The pixel size and category cut-offs are established on Quesnel and applied unchanged to the other districts; the radii come from all three.
 Cariboo-Chilcotin in particular differs from Quesnel in size and structure, and the 90 m comparison has not been repeated there.
 
 **Change analysis.**
@@ -642,15 +680,15 @@ One further layer is retrieved but used in no connectivity surface: the wildland
 
 # Model settings {#sec-app-settings}
 
-| Setting | Regional | Local |
-|---|---|---|
-| Radius | `r num(round(radii$all_dists[["25%"]]))` m (`r r_reg` cells) | `r num(round(radii$nn_dists[["100%"]]))` m (`r r_loc` cells) |
-| Block size | `r block_px(r_reg)` cells | `r block_px(r_loc)` cells |
-| Pixel size | 90 m | 90 m |
-| Artefact correction | on | on |
-| Flow potential and normalised current | computed | computed |
-| Solver | conjugate gradient with algebraic multigrid | same |
-| Connectivity | eight neighbours | eight neighbours |
+| Setting | Regional | Middle | Local |
+|---|---|---|---|
+| Radius | `r num(round(radii[["regional"]]))` m (`r r_reg` cells) | `r num(round(radii[["middle"]]))` m (`r r_mid` cells) | `r num(round(radii[["local"]]))` m (`r r_loc` cells) |
+| Block size | `r block_px(r_reg)` cells | `r block_px(r_mid)` cells | `r block_px(r_loc)` cells |
+| Pixel size | 90 m | 90 m | 90 m |
+| Artefact correction | on | on | on |
+| Flow potential and normalised current | computed | computed | computed |
+| Solver | conjugate gradient with algebraic multigrid | same | same |
+| Connectivity | eight neighbours | eight neighbours | eight neighbours |
 
 # Software {#sec-app-software}
 
@@ -670,7 +708,7 @@ For readers who will run or extend the pipeline.
 | Patches and interior forest | `patches_*()` in `R/data_prep.R`; `seral_chain_targets()` |
 | Resistance and source values | `define_forest_seral_patch_conn_vals()`, `create_roads_railways()`, `get_streams()` and related in `R/data_prep.R` |
 | Composite surfaces | `create_composite_resistance_raster()`, `create_composite_sourcewt_raster()` |
-| Window radii | `reference_distances()` |
+| Window radii | `omniscape_radii()`, `disturbance_lengths()`, `local_radius_from_lengths()` |
 | Omniscape configuration | `write_omniscape_config()` |
 | Categories | `connectivity_category_rasters()` |
 | Zonal summaries | `zonal_summaries()` |

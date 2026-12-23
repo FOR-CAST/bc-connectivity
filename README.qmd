@@ -93,9 +93,9 @@ Environment variables control how much of the machine the run takes:
 | `BC_CONN_AGG_FACTORS` | *(per district)* | set the resolutions directly, e.g. `1` for 30 m alone or `1 3` for both. Overrides `BC_CONN_RESOLUTION_STUDY`. |
 | `BC_CONN_EPOCHS` | unset | historical epochs to build in the `dataprep` projects: `all` (1995 to 2020, every 5 years) or a list such as `1995,2005`. Each re-runs the patch chain from back-cast stand ages; 2025 is the current condition. Also writes `interval_disturbance.csv`, the disturbance between epochs by landscape unit and BEC zone. |
 | `BC_CONN_JULIA_THREADS` | *(per configuration)* | Julia threads per Omniscape run. Unset, each run is sized from its window: 8 threads for small windows (more threads make those *slower*), 16 for medium, 64 for large. Set it to force one value everywhere. |
-| `BC_CONN_JULIA_THREADS_MAX` | `64` | ceiling on that per-configuration choice, and so on memory, which is linear in threads: 2.32 GB/thread at the 90 m regional radius. Set it on a shared host instead of forcing `BC_CONN_JULIA_THREADS`, which would also slow the small-window runs. |
+| `BC_CONN_JULIA_THREADS_MAX` | `64` | ceiling on that per-configuration choice, and so on memory, which is linear in threads: 2.32 GB/thread at the old 90 m regional radius of 477 cells, and an estimated 2.8 GB/thread at the current 556. Set it on a shared host instead of forcing `BC_CONN_JULIA_THREADS`, which would also slow the small-window runs. |
 | `BC_CONN_LOST_AGE_BOUNDS` | unset | historical epochs to bound for the filled (imputed) pre-disturbance ages: `all` or a list such as `1995`, each also in `BC_CONN_EPOCHS`. Each bounded epoch is built twice more, with every filled stand at the 10th and then the 90th percentile of its donor ages, through the patch chain and, in the `omniscape` projects, Omniscape. Writes `lost_age_bounds_<epoch>_landscape.csv` and `lost_age_bounds_<epoch>_current.csv`, comparing them with the drawn epoch and the current condition. Set it the same way for both projects of a district. |
-| `BC_CONN_OMNISCAPE` | `none` | which Omniscape configurations to run: `none`, `nn`, `alldist`, or `all` |
+| `BC_CONN_OMNISCAPE` | `none` | which Omniscape configurations to run: `none`, `all`, or any of `local`, `middle` and `regional`, separated by commas |
 | `BC_CONN_OMNISCAPE_BENCH` | unset | e.g. `2x3` to also write tiled configurations for benchmarking |
 | `BC_CONN_OMNISCAPE_MEMMAX` | `50%` | memory cap for an Omniscape run, enforced with a systemd/cgroup scope; `none` disables it |
 | `BC_CONN_RESOLUTION_STUDY` | unset | `1` rebuilds the 30 m series alongside 90 m, for the resolution-equivalence comparison. Only Quesnel has one. |
@@ -275,29 +275,26 @@ Consult the linked catalogue record for each layer before relying on it, and ver
 
 ## Moving window size
 
-An interpatch assessment for the study area was conducted in `R` to inform the buffer size of data and the moving window radii required for Omniscape.
+Omniscape is run at three moving-window radii, evenly spaced on a log scale, in every district and epoch (decided 2026-12-04; issue #29):
 
-Simple Inferred Forest Age (SIFA) from the Forest Disturbance layer was joined with VRI (dominant species) and Natural Disturbance Type and BEC Zone (NDT-BEC) layers to identify landscape patches following the Forest Biodiversity Cumulative Effects Framework [§3.2.2, @CEF:2020].
+| Window | Radius | Pixels at 90 m |
+| --- | --- | --- |
+| Regional | 50 km | 556 |
+| Middle | 10.3 km | 115 |
+| Local | 2.1 km | 24 |
 
-We calculate patch area and other statistics for all seral stages by NDT-BEC.
+The regional radius matches previously published studies.
+The local radius is set by the size of the disturbances that fragment old forest, rather than by patch spacing: fragmentation is the inverse of dispersal, and disturbance size can be measured directly where a dispersal distance would be an arbitrary cut-off.
+Each stand-replacing event of harvest, moderate or high-severity fire, or very severe beetle attack in the CEF layer, and each fire or insect event in the Landsat record, is measured by its maximum length, the longest straight line across it.
+Polygons of one agent in one year that touch, even at a corner, count as one event.
+The local radius is the largest 95th percentile of event length among the agents, over the three districts' events of 1 ha or more; that is harvest's, at 2.1 km.
+Single fires reach more than 60 km, so the largest event cannot set a local window.
+The middle radius is the geometric mean of the other two.
 
-We calculate edge-to-edge distances for all and nearest-neighbour old seral stage patches, to inform the selection of moving window size for subsequent connectivity analyses.
+Each district's event lengths are written to `disturbance_lengths.csv` and shown, one panel each for insects, fire and harvest, in `disturbance_lengths.png`.
 
-**All interpatch distances (quantiles)**
-
-```{r all_distances, echo = FALSE}
-targets::tar_read(quantiles_all_dists)
-```
-
-We selected the 25th percentile value of all interpatch distances as the maximum search radius (`r targets::tar_read(quantiles_all_dists)[["25%"]] |> prod(0.001) |> round(1)` km).
-
-**Nearest neighbour interpatch distances (quantiles)**
-
-```{r nn_distances, echo = FALSE}
-targets::tar_read(quantiles_nn_dists)
-```
-
-We selected the 100th percentile value of the nearest neighbour interpatch distances as the minimum search radius (`r targets::tar_read(quantiles_nn_dists)[["100%"]] |> units::drop_units() |> prod(0.001) |> round(1)` km).
+Until issue #29 the radii came from distances between old-forest patches measured on Quesnel: the 25th percentile of all interpatch distances (42.9 km) and the largest nearest-neighbour distance (2.6 km).
+That analysis still runs on request (`BC_CONN_INTERPATCH_DISTANCES`), but no longer sets anything.
 
 ## Connectivity modelling
 
@@ -418,13 +415,13 @@ Omniscape runs are launched from the `targets` workflow, so a district's whole a
 (This previously had to be done by hand: R exports `LD_LIBRARY_PATH` pointing at its own bundled shared libraries, which any Julia subprocess inherits, so Julia resolved libraries such as `libcurl` against R's copies and segfaulted on `using Omniscape`.
 Dropping that variable from the child environment -- see `julia_env()` in `R/run_omniscape.R` -- is all that was needed.)
 
-Because a single run takes hours to days and can need hundreds of GB of RAM, they are opt-in: set `BC_CONN_OMNISCAPE` to `nn`, `alldist`, or `all` before running the pipeline.
+Because a single run takes hours to days and can need hundreds of GB of RAM, they are opt-in: set `BC_CONN_OMNISCAPE` to `local`, `middle`, `regional`, or `all` before running the pipeline.
 Runs execute sequentially, since each one already saturates the machine.
 
 The data preparation workflow generates several Omniscape configurations by adjusting the following:
 
 - _pixel size_ (`p`): either 30m or 90m (smaller pixel sizes increase computation time but may not produced qualitatively different results than larger pixel sizes);
-- _radius_ (`r`): the moving window size (in pixels), based on the results of the nearest neighbour / all nseighbour analyses (the smaller `r` value for a given pixel size corresponds to the nearest neighbour patch distances, whereas the larger `r` value for a given pixel size corresponds to the result of all patch distances);
+- _radius_ (`r`): the moving window size (in pixels), one of the three radii above;
 - _block size_ (`bs`): used to speed up computations, set to approximately 10% of `r` (in pixels), per [@Phillips:2021]).
 
 Resistance and source weight rasters can optionally be split into tiles (`t`) so that runs with large `r` values fit in memory, with corresponding Omniscape configurations produced for each tile.

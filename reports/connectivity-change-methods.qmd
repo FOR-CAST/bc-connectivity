@@ -696,15 +696,15 @@ Lee's L depends on the neighbourhood it averages over.
 It is the correlation between the neighbourhood-averaged values, multiplied by a factor for each map that measures how spatially smooth it is at that neighbourhood size.
 That factor shrinks as neighbourhoods widen, so values computed with different neighbourhoods cannot be compared with each other.
 
-An obvious candidate is the Omniscape moving-window radius, but the larger of our two radii (42.9 km) is a poor choice:
+An obvious candidate is the Omniscape moving-window radius, but the regional radius (50 km) is a poor choice:
 
 - Each cell's current already sums the flow from every source within that radius.
   Averaging it again over the same area means each local L describes the whole region that produced the value, so it mostly reflects how much habitat there is regionally, and the corridor-scale pattern that makes local L worth mapping is lost.
 - L shrinks towards zero as the neighbourhood widens, so values at that scale would be small and the local maps nearly uniform.
-- At 90 m it is about 700,000 neighbours per cell, which cannot be computed without heavy aggregation.
+- At 90 m it is about 970,000 neighbours per cell, which cannot be computed without heavy aggregation.
 
-The smaller radius, 2.57 km, is easier to defend.
-It is the largest nearest-neighbour gap between old-forest patches, so it ties the neighbourhood to the scale at which patches link up, and it makes a reasonable upper bound.
+The largest nearest-neighbour gap between old-forest patches, 2.57 km in Quesnel, is easier to defend.
+It was the local Omniscape radius before the radii were set from disturbance sizes, and it ties the neighbourhood to the scale at which patches link up, and it makes a reasonable upper bound.
 
 Rather than fix one value in advance, we can compute L across a range of neighbourhood sizes and look at how it changes (@fig-lee-scale).
 A size where the curve levels off, or one with an ecological meaning, can then be chosen, and the figure itself shows how much the conclusions depend on that choice.
@@ -752,7 +752,7 @@ In the simulation, the mean consecutive L falls from `r L_at("B: consecutive (me
 - **Which of options A to C.**
   They are not alternatives so much as answers to different questions: which years were unusual (A), when the pattern changed (B), and how far it has moved (C).
 - **Neighbourhood size** (@sec-lee-scale).
-  Not the 42.9 km Omniscape radius; the 2.57 km nearest-neighbour radius as an upper bound, with the final choice informed by a scale-sensitivity curve on the real surfaces.
+  Not the 50 km regional Omniscape radius; the 2.57 km nearest-neighbour radius as an upper bound, with the final choice informed by a scale-sensitivity curve on the real surfaces.
 - **Resolution.**
   A district raster has many more cells than this example.
   Aggregating to a coarser grid first, or using a regular sample of cells, keeps the computation manageable; the permutation test scales well, but see @sec-appendix on the analytical test.
@@ -1737,7 +1737,7 @@ This appendix is for whoever implements the chosen methods.
   Landscape units are the Voronoi cells of 16 random points.
 - **Omniscape outputs.**
   The three surfaces are `cum_currmap.tif`, `flow_potential.tif` and `normalized_cum_currmap.tif` in each run directory.
-  Each epoch's run takes its own `resistance_composite_<epoch>_*.tif` and `sourcewt_composite_<epoch>_*.tif`; the radius comes from the district's pinned interpatch-distance quantiles and does not vary by epoch.
+  Each epoch's run takes its own `resistance_composite_<epoch>_*.tif` and `sourcewt_composite_<epoch>_*.tif`; the radii are fixed in metres (`omniscape_radii()`) and do not vary by district or epoch.
   The existing zonal summaries (`zonal_summaries()`) read only `normalized_cum_currmap.tif`.
 - **Lee's L** uses spdep (`r pkg_ver("spdep")`), on log2 cumulative current.
   `spdep::lee.mc()` runs the permutation test and `spdep::lee()` returns the local values.
